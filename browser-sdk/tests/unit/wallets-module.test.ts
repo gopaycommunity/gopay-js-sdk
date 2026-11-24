@@ -30,7 +30,8 @@ vi.mock('../../src/modules/cards/loading-spinner.js', () => ({
 
 function makeApplePayInfo() {
     return {
-        applePayVersion: 3,
+        // The key as the server sends it — not the spec's old `applepayVersion`.
+        applePayVersion: 6,
         applePayPaymentRequest: {
             supportedNetworks: ['visa', 'masterCard'],
             countryCode: 'CZ',
@@ -239,6 +240,9 @@ describe('mountApplePayButton()', () => {
     // Vitest 4 requires mockImplementation to receive a class (not an arrow fn).
     class MockApplePaySession {
         static canMakePayments = vi.fn<() => boolean>(() => true);
+        static supportsVersion = vi.fn<(version: number) => boolean>(
+            () => true,
+        );
         static STATUS_SUCCESS = 0;
         static STATUS_FAILURE = 1;
 
@@ -283,6 +287,8 @@ describe('mountApplePayButton()', () => {
         applePayCtorArgs = [];
         appleButtonRegistered = true;
         MockApplePaySession.canMakePayments.mockReturnValue(true);
+        MockApplePaySession.supportsVersion.mockReset();
+        MockApplePaySession.supportsVersion.mockReturnValue(true);
         vi.stubGlobal('ApplePaySession', MockApplePaySession);
         stubCustomElements();
         // Reset call history — these tests assert whether the SDK loaded the script.
@@ -732,8 +738,72 @@ describe('mountApplePayButton()', () => {
         // biome-ignore lint/style/noNonNullAssertion: tests should fail fast — missing element should hard-fail, not silently no-op via ?.
         container.querySelector<HTMLElement>('apple-pay-button')!.click();
 
+        expect(MockApplePaySession.supportsVersion).toHaveBeenCalledWith(6);
         expect(applePayCtorArgs).toHaveLength(1);
         expect(applePayCtorArgs[0]).toEqual([6, info.applePayPaymentRequest]);
+    });
+
+    it('falls back to version 3 when the browser cannot run the version from getApplePayInfo', async () => {
+        MockApplePaySession.supportsVersion.mockImplementation(
+            (version) => version <= 5,
+        );
+        const info = { ...makeApplePayInfo(), applePayVersion: 6 };
+        const paymentsApi = makePaymentsApi({
+            getApplePayInfo: vi.fn().mockResolvedValue(info),
+        });
+        const api = createWalletsApi(
+            makeClient() as never,
+            () => paymentsApi as never,
+        );
+
+        await api.mountApplePayButton(container);
+        // biome-ignore lint/style/noNonNullAssertion: tests should fail fast — missing element should hard-fail, not silently no-op via ?.
+        container.querySelector<HTMLElement>('apple-pay-button')!.click();
+
+        expect(MockApplePaySession.supportsVersion).toHaveBeenCalledWith(6);
+        expect(applePayCtorArgs[0]).toEqual([3, info.applePayPaymentRequest]);
+    });
+
+    it('falls back to version 3 when ApplePaySession has no supportsVersion to ask', async () => {
+        class NoVersionCheckSession extends MockApplePaySession {}
+        Object.defineProperty(NoVersionCheckSession, 'supportsVersion', {
+            value: undefined,
+        });
+        vi.stubGlobal('ApplePaySession', NoVersionCheckSession);
+        const info = { ...makeApplePayInfo(), applePayVersion: 6 };
+        const paymentsApi = makePaymentsApi({
+            getApplePayInfo: vi.fn().mockResolvedValue(info),
+        });
+        const api = createWalletsApi(
+            makeClient() as never,
+            () => paymentsApi as never,
+        );
+
+        await api.mountApplePayButton(container);
+        // biome-ignore lint/style/noNonNullAssertion: tests should fail fast — missing element should hard-fail, not silently no-op via ?.
+        container.querySelector<HTMLElement>('apple-pay-button')!.click();
+
+        expect(applePayCtorArgs[0]).toEqual([3, info.applePayPaymentRequest]);
+    });
+
+    it('falls back to version 3 when supportsVersion throws', async () => {
+        MockApplePaySession.supportsVersion.mockImplementation(() => {
+            throw new TypeError('not a version');
+        });
+        const info = { ...makeApplePayInfo(), applePayVersion: 6 };
+        const paymentsApi = makePaymentsApi({
+            getApplePayInfo: vi.fn().mockResolvedValue(info),
+        });
+        const api = createWalletsApi(
+            makeClient() as never,
+            () => paymentsApi as never,
+        );
+
+        await api.mountApplePayButton(container);
+        // biome-ignore lint/style/noNonNullAssertion: tests should fail fast — missing element should hard-fail, not silently no-op via ?.
+        container.querySelector<HTMLElement>('apple-pay-button')!.click();
+
+        expect(applePayCtorArgs[0]).toEqual([3, info.applePayPaymentRequest]);
     });
 
     it('resolves result when onpaymentauthorized fires with valid data', async () => {

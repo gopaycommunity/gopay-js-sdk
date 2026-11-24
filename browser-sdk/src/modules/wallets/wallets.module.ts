@@ -60,6 +60,8 @@ type ApplePaySessionCtor = new (
 
 type ApplePaySessionGlobal = ApplePaySessionCtor & {
     canMakePayments(): boolean;
+    // Optional: Safari has had it since version 1, but a shim may lack it.
+    supportsVersion?(version: number): boolean;
     readonly STATUS_SUCCESS: number;
     readonly STATUS_FAILURE: number;
 };
@@ -192,6 +194,35 @@ function getApplePaySession(): ApplePaySessionGlobal | undefined {
     return (
         globalThis as unknown as { ApplePaySession?: ApplePaySessionGlobal }
     ).ApplePaySession;
+}
+
+/**
+ * Apple Pay JS version the SDK ran before it read the server's version, and
+ * still runs when it cannot use that one.
+ */
+const APPLE_PAY_FALLBACK_VERSION = 3;
+
+/**
+ * The Apple Pay JS version to construct the session with: the one apple-pay/info
+ * names, when the browser says it can run it. Anything short of a yes — no
+ * version in the response, a browser that answers no, a shim without
+ * `supportsVersion`, or one that throws — falls back to version 3, which is
+ * what every payment ran on before the SDK read the field.
+ */
+function pickApplePayVersion(
+    ApplePaySession: ApplePaySessionGlobal,
+    requested: number | undefined,
+): number {
+    if (requested === undefined) {
+        return APPLE_PAY_FALLBACK_VERSION;
+    }
+    try {
+        return ApplePaySession.supportsVersion?.(requested) === true
+            ? requested
+            : APPLE_PAY_FALLBACK_VERSION;
+    } catch {
+        return APPLE_PAY_FALLBACK_VERSION;
+    }
 }
 
 /**
@@ -1279,7 +1310,10 @@ export function createWalletsApi(
                 let session: ApplePaySessionInstance;
                 try {
                     session = new ApplePaySession(
-                        info.applePayVersion ?? 3,
+                        pickApplePayVersion(
+                            ApplePaySession,
+                            info.applePayVersion,
+                        ),
                         info.applePayPaymentRequest ?? {},
                     );
                 } catch (cause) {
