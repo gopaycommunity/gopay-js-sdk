@@ -3,7 +3,7 @@ export function buildApplePayPaymentMethod(info) {
     return {
         supportedMethods: 'https://apple.com/apple-pay',
         data: {
-            version: info.applepayVersion,
+            version: info.applePayVersion,
             merchantIdentifier: info.merchantIdentifier,
             merchantCapabilities: pr.merchantCapabilities,
             supportedNetworks: pr.supportedNetworks,

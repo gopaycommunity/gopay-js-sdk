@@ -1559,9 +1559,9 @@ components:
                     type: final
                 merchantDisplayName: GoPay Czech
                 merchantIdentifier: '8398119642'
-                applepayVersion: 6
+                applePayVersion: 6
             properties:
-              applepayVersion:
+              applePayVersion:
                 description: Apple Pay JS API version the request is built for
                 type: integer
                 examples:
@@ -1781,7 +1781,7 @@ components:
             type: object
             x-examples:
               Example 1:
-                applepayVersion: 6
+                applePayVersion: 6
                 merchantIdentifier: merchant.com.gopay.demo
                 applePayPaymentRequest:
                   merchantCapabilities:
@@ -1804,7 +1804,7 @@ components:
                       amount: '5.00'
                       type: final
             properties:
-              applepayVersion:
+              applePayVersion:
                 description: Apple Pay JS API version the request is built for
                 type: integer
                 examples:

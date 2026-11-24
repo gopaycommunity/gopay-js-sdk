@@ -61,7 +61,7 @@ export function simulateCardEncryptResult(
 export function makePaymentsApiMock(overrides?: Record<string, unknown>) {
     return {
         getApplePayInfo: vi.fn().mockResolvedValue({
-            applepayVersion: 3,
+            applePayVersion: 6,
             applePayPaymentRequest: {
                 supportedNetworks: ['visa', 'masterCard'],
                 countryCode: 'CZ',

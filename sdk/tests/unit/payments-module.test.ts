@@ -644,7 +644,7 @@ describe('PaymentsModule', () => {
 
     describe('getApplePayInfo()', () => {
         const mockApplePayResponse = {
-            applepayVersion: 6,
+            applePayVersion: 6,
             merchantDisplayName: 'GoPay Czech Branch',
             merchantIdentifier: '8398119642',
             applePayPaymentRequest: {

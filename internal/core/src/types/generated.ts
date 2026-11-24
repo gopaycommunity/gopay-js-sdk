@@ -3010,7 +3010,7 @@ export interface components {
                      * @description Apple Pay JS API version the request is built for
                      * @example 6
                      */
-                    applepayVersion?: number;
+                    applePayVersion?: number;
                     /**
                      * @description Apple merchant identifier
                      * @example 8398119642
@@ -3142,7 +3142,7 @@ export interface components {
                      * @description Apple Pay JS API version the request is built for
                      * @example 6
                      */
-                    applepayVersion?: number;
+                    applePayVersion?: number;
                     /**
                      * @description Apple merchant identifier
                      * @example merchant.com.gopay.demo

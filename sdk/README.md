@@ -222,7 +222,7 @@ Throws `AUTH_CREDENTIALS_MISSING` if either prerequisite is missing.
 | `cancelPayment(paymentId)` | Cancel a payment that has not been charged yet (`DELETE /payments/{paymentId}`). Only a payment in `CREATED` can be canceled; any other state answers `409`. The payment is not deleted — it moves to `CANCELED` and stays readable. |
 | `getChargeState(paymentId)` | Retrieve the current state of a payment charge (`GET /payments/{paymentId}/charge`). Returns charge state, instrument details, and any 3DS action. |
 | `getGooglePayInfo(paymentId)` | Retrieve Google Pay configuration for a payment. |
-| `getApplePayInfo(paymentId)` | Retrieve Apple Pay configuration for a payment. Returns `applepayVersion`, `merchantIdentifier`, and `applePayPaymentRequest` needed to construct an `ApplePaySession`. |
+| `getApplePayInfo(paymentId)` | Retrieve Apple Pay configuration for a payment. Returns `applePayVersion`, `merchantIdentifier`, and `applePayPaymentRequest` needed to construct an `ApplePaySession`. |
 | `startApplePaySession(paymentId, session, origin?, callbacks?)` | Wire merchant validation onto an `ApplePaySession` and call `begin()`. Handles `onvalidatemerchant` automatically; `origin` is the merchant HTTPS origin sent to Apple during validation — always pass it explicitly on Node.js (there is no `location.origin` to fall back to). Pass `{ oncancel }` in `callbacks` to be notified when the user dismisses the sheet. You must still wire `session.onpaymentauthorized` yourself. |
 | `getQRPaymentInfo(paymentId, format?)` | Retrieve QR code and recipient info (`GET /payments/{paymentId}/qr-payment/info`). |
 
@@ -288,7 +288,7 @@ const charge = await sdk.chargePayment(payment.id, {
 
 ```ts
 // Fetch Apple Pay configuration for this payment.
-// Returns applepayVersion and applePayPaymentRequest (networks, country,
+// Returns applePayVersion and applePayPaymentRequest (networks, country,
 // currency, total, etc.) needed to construct the ApplePaySession.
 // Must be called before the user-gesture handler that creates the session.
 const applePayInfo = await sdk.getApplePayInfo(payment.id);
@@ -296,7 +296,7 @@ const applePayInfo = await sdk.getApplePayInfo(payment.id);
 // Create the ApplePaySession — must be called synchronously from a user-gesture
 // handler (e.g. button click). Do not await anything between the gesture and
 // this call or the browser will block it.
-const session = new ApplePaySession(applePayInfo.applepayVersion, applePayInfo.applePayPaymentRequest);
+const session = new ApplePaySession(applePayInfo.applePayVersion, applePayInfo.applePayPaymentRequest);
 
 // Step 1 — Payment authorisation.
 // Fires after the user authenticates with Face ID / Touch ID.

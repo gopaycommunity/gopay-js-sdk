@@ -30,7 +30,7 @@ vi.mock('../../src/modules/cards/loading-spinner.js', () => ({
 
 function makeApplePayInfo() {
     return {
-        applepayVersion: 3,
+        applePayVersion: 3,
         applePayPaymentRequest: {
             supportedNetworks: ['visa', 'masterCard'],
             countryCode: 'CZ',
@@ -718,7 +718,7 @@ describe('mountApplePayButton()', () => {
     });
 
     it('creates ApplePaySession with version and request from getApplePayInfo on click', async () => {
-        const info = { ...makeApplePayInfo(), applepayVersion: 6 };
+        const info = { ...makeApplePayInfo(), applePayVersion: 6 };
         const paymentsApi = makePaymentsApi({
             getApplePayInfo: vi.fn().mockResolvedValue(info),
         });
@@ -929,7 +929,7 @@ describe('mountApplePayButton()', () => {
         expect(container.querySelector('apple-pay-button')).not.toBeNull();
     });
 
-    it('uses default version 3 and empty payment request when applepayVersion and applePayPaymentRequest are absent', async () => {
+    it('uses default version 3 and empty payment request when applePayVersion and applePayPaymentRequest are absent', async () => {
         const paymentsApi = makePaymentsApi({
             getApplePayInfo: vi.fn().mockResolvedValue({}),
         });

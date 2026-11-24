@@ -1279,7 +1279,7 @@ export function createWalletsApi(
                 let session: ApplePaySessionInstance;
                 try {
                     session = new ApplePaySession(
-                        info.applepayVersion ?? 3,
+                        info.applePayVersion ?? 3,
                         info.applePayPaymentRequest ?? {},
                     );
                 } catch (cause) {
