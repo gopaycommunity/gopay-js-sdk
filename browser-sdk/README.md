@@ -210,7 +210,9 @@ There is no Google Pay equivalent, and none is needed: Google Pay works
 practically anywhere a modern browser does — including Safari on iOS — so
 there is no class of device to rule out in advance. Show it. If its script is
 blocked on a particular page the button simply is not drawn and
-`onUnavailable` fires, exactly as for Apple Pay.
+`onUnavailable` fires, exactly as for Apple Pay. The one exception is a
+checkout inside your own mobile app's WebView — see
+[Google Pay inside an app's WebView](#google-pay-inside-an-apps-webview).
 
 ### Apple Pay & Google Pay buttons (Flow B)
 
@@ -323,6 +325,53 @@ const chargeResult = await googleCtrl.result;
 > `script-blocked-csp`, naming the host and the directive to allow, or plain
 > `script-blocked` for an ad-blocker or a proxy. The same applies to Google Pay and
 > `https://pay.google.com`.
+
+### Google Pay inside an app's WebView
+
+If your checkout page runs inside your own Android app's WebView, Google Pay
+works only when the app is set up for it. Without that setup, Google's
+`isReadyToPay()` answers false, `mountGooglePayButton` calls `onUnavailable`,
+and the customer never sees the button. Nothing in the page or in this SDK
+changes that; the fix is in the app.
+
+Google describes the setup in
+[Using Android WebView](https://developers.google.com/pay/api/android/guides/recipes/using-android-webview).
+In short, the app needs all of the following:
+
+- **Keep the WebView's own User-Agent.** Google Pay decides from the
+  User-Agent whether the browser can pay. An app that replaces the whole
+  User-Agent with its own string turns Google Pay off. Append your app's name
+  and ` GOOGLE_PAY_SUPPORTED` to the default User-Agent instead of replacing it:
+
+  ```kotlin
+  val settings = webView.settings
+  settings.userAgentString = "${settings.userAgentString} MyShopApp/2.1 GOOGLE_PAY_SUPPORTED"
+  ```
+
+  In React Native (`react-native-webview`), use
+  `applicationNameForUserAgent="MyShopApp/2.1 GOOGLE_PAY_SUPPORTED"`. The
+  `userAgent` prop replaces the whole string, so do not set it.
+- **Turn on Payment Request.** Add `androidx.webkit:webkit:1.14.0` or newer,
+  and call `WebSettingsCompat.setPaymentRequestEnabled(settings, true)` when
+  `WebViewFeature.isFeatureSupported(WebViewFeature.PAYMENT_REQUEST)` is true.
+  It is off by default. In `react-native-webview` 13.15 and newer, set the
+  `paymentRequestEnabled` prop.
+- **Declare the payment intents.** Add `<queries>` entries for
+  `org.chromium.intent.action.PAY`,
+  `org.chromium.intent.action.IS_READY_TO_PAY` and
+  `org.chromium.intent.action.UPDATE_PAYMENT_DETAILS` to the app's manifest.
+- **Publish the integration.** Register the app in the Google Pay & Wallet
+  Console and publish its integration, as Google's guide describes.
+
+Do not route the WebView's requests through your own HTTP client with
+`shouldInterceptRequest`; Google does not support that for Google Pay.
+
+The customer's phone needs Google Play services 25.18.30 or newer and Android
+System WebView 137 or newer. On an older phone Google Pay reports unavailable,
+and `onUnavailable` lets you offer the card form instead.
+
+An iOS app's WebView does not offer Google Pay. Offer Apple Pay or the card
+form there.
 
 ### Other Flow B methods (available after `attachPayment`)
 
