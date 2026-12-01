@@ -1,0 +1,207 @@
+# Creates the GitHub release of a version once it is on npm, so anyone watching the repository's
+# releases hears of it.
+#
+# Releases are cut upstream: semantic-release tags <x.y.z> (sdk) or browser-sdk-<x.y.z> on
+# Bitbucket, the tag arrives here with the mirror sync, and npm-publish.yml publishes it. This
+# workflow runs when that run finishes, and only for a run that started from a tag, succeeded and
+# was armed (GOPAY_NPM_PUBLISH), so the release never announces a version npm does not have. It is a
+# workflow of its own and not a job of npm-publish.yml: publish-wait.sh fails the Bitbucket mirror
+# step on any run that does not succeed, and a failed release must not turn a done publish red.
+#
+# The release is named after the package and version, and its notes are the version's section of
+# the package's CHANGELOG.md at the tag, cut by scripts/changelog-section.sh. Only the highest sdk
+# version is marked Latest; browser-sdk releases never are. A manual run with a tag creates the
+# release of an older version, or rewrites the notes of one that exists. A failure opens an issue.
+# The Python SDK mirror runs the same workflow after PyPI, the PHP SDK mirror on the tag itself,
+# and the iOS and Android SDK mirrors a sibling of it.
+name: GitHub release
+
+run-name: GitHub release ${{ inputs.tag || github.event.workflow_run.head_branch }}
+
+on:
+    # workflow_run takes this file from the default branch, not from the tag.
+    workflow_run:
+        workflows: ['Publish to npm']
+        types: [completed]
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: 'Release tag to create the GitHub release for, or to update its notes, e.g. 1.27.2 or browser-sdk-1.14.1'
+                required: true
+                type: string
+
+permissions:
+    contents: read
+
+jobs:
+    release:
+        name: Release ${{ inputs.tag || github.event.workflow_run.head_branch }}
+        # A run started from a tag has the tag as its head_branch. A manual publish (a backfill or
+        # a dry run) gets no release from here; run this workflow by hand for it.
+        if: >-
+            github.event_name == 'workflow_dispatch' ||
+            (github.event.workflow_run.conclusion == 'success' &&
+            github.event.workflow_run.event == 'create' &&
+            vars.GOPAY_NPM_PUBLISH == 'true')
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            contents: write
+        # One run per tag at a time, so two runs never both create the release.
+        concurrency:
+            group: github-release-${{ inputs.tag || github.event.workflow_run.head_branch }}
+            cancel-in-progress: false
+        # bash -eo pipefail: a failed gh api in a pipe fails the step instead of passing on nothing.
+        defaults:
+            run:
+                shell: bash
+        env:
+            GH_TOKEN: ${{ github.token }}
+            GH_REPO: ${{ github.repository }}
+            # Through env, never inline in a script: the tag name is checked before anything uses it.
+            TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+
+        steps:
+            # The script comes from the ref the run started on; CHANGELOG.md and the tags come
+            # through the API, so the checkout keeps no token. Pinned to SHA, not tag: a tag can be moved.
+            - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+              with:
+                  persist-credentials: false
+
+            - name: Resolve the tag to its package
+              id: target
+              run: |
+                  case "$TAG" in
+                      browser-sdk-*)
+                          dir=browser-sdk
+                          package='@gopaycz/gopay-js-sdk-browser'
+                          version=${TAG#browser-sdk-}
+                          ;;
+                      *)
+                          dir=sdk
+                          package='@gopaycz/gopay-js-sdk'
+                          version=$TAG
+                          ;;
+                  esac
+                  semver='^[0-9]+\.[0-9]+\.[0-9]+$'
+                  if [[ ! "$version" =~ $semver ]]; then
+                      echo "::error::'$TAG' is not a release tag (expected <x.y.z> or browser-sdk-<x.y.z>)."
+                      exit 1
+                  fi
+                  if ! gh api "repos/$GH_REPO/git/ref/tags/$TAG" > /dev/null; then
+                      echo "::error::Tag $TAG does not exist or could not be read."
+                      exit 1
+                  fi
+                  {
+                      echo "dir=$dir"
+                      echo "package=$package"
+                      echo "version=$version"
+                  } >> "$GITHUB_OUTPUT"
+                  echo "$package $version (from tag $TAG)"
+
+            - name: Write the notes
+              env:
+                  DIR: ${{ steps.target.outputs.dir }}
+                  VERSION: ${{ steps.target.outputs.version }}
+              run: |
+                  changelog="$RUNNER_TEMP/CHANGELOG.md"
+                  notes="$RUNNER_TEMP/notes.md"
+                  # A tag without the CHANGELOG.md gets notes that say so; any other API error fails
+                  # the step, and a rerun tries again.
+                  if ! gh api -H "Accept: application/vnd.github.raw" \
+                      "repos/$GH_REPO/contents/$DIR/CHANGELOG.md?ref=$TAG" > "$changelog" 2> "$RUNNER_TEMP/api-error"; then
+                      cat "$RUNNER_TEMP/api-error" >&2
+                      if ! grep -q 'HTTP 404' "$RUNNER_TEMP/api-error"; then exit 1; fi
+                      echo "::warning::$TAG has no $DIR/CHANGELOG.md."
+                      echo "Version $VERSION. This version has no CHANGELOG.md." > "$notes"
+                      cat "$notes"
+                      exit 0
+                  fi
+                  # Exit 1 is a changelog without a section for the version; anything else fails the step.
+                  status=0
+                  scripts/changelog-section.sh "$VERSION" "$changelog" > "$notes" || status=$?
+                  if [ "$status" -eq 1 ]; then
+                      echo "::warning::$DIR/CHANGELOG.md at $TAG has no section for $VERSION, the notes point to it."
+                      echo "See [CHANGELOG.md](https://github.com/$GH_REPO/blob/$TAG/$DIR/CHANGELOG.md)." > "$notes"
+                  elif [ "$status" -ne 0 ]; then
+                      exit "$status"
+                  fi
+                  cat "$notes"
+
+            # Only the highest sdk version is marked Latest, so neither a browser-sdk release nor a
+            # release made later for an older tag takes its place.
+            - name: Create or update the release
+              env:
+                  DIR: ${{ steps.target.outputs.dir }}
+                  TITLE: ${{ steps.target.outputs.package }} ${{ steps.target.outputs.version }}
+              run: |
+                  latest=false
+                  if [ "$DIR" = sdk ]; then
+                      highest=$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/" --jq '.[].ref' \
+                          | sed 's#^refs/tags/##' \
+                          | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
+                          | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+                      if [ -z "$highest" ]; then
+                          echo "::error::Could not find the highest release tag."
+                          exit 1
+                      fi
+                      if [ "$highest" = "$TAG" ]; then latest=true; fi
+                  fi
+                  if gh release view "$TAG" > /dev/null 2>&1; then
+                      gh release edit "$TAG" --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md" \
+                          --prerelease=false --latest="$latest"
+                      echo "Updated the release $TITLE."
+                  else
+                      gh release create "$TAG" --verify-tag --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md" \
+                          --prerelease=false --latest="$latest"
+                      echo "Created the release $TITLE."
+                  fi
+
+    # Run notifications only reach whoever triggered the run, and a mirror sync triggers it here,
+    # so a failure opens an issue instead, which notifies everyone watching the repository. One
+    # issue per tag; a later run that succeeds for the tag closes it. Runs only where the release
+    # job was meant to run: a publish that failed or was not armed is not a release failure.
+    notify:
+        name: Failure issue
+        needs: [release]
+        if: >-
+            always() &&
+            (github.event_name == 'workflow_dispatch' ||
+            (github.event.workflow_run.conclusion == 'success' &&
+            github.event.workflow_run.event == 'create' &&
+            vars.GOPAY_NPM_PUBLISH == 'true'))
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            issues: write
+        env:
+            GH_TOKEN: ${{ github.token }}
+            GH_REPO: ${{ github.repository }}
+            TITLE: 'CI: GitHub release failed for ${{ inputs.tag || github.event.workflow_run.head_branch }}'
+            RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            # Anything but success counts as a failure: a timed-out or cancelled job, and a job
+            # GitHub dropped before it ran (`skipped`).
+            FAILED: ${{ needs.release.result != 'success' }}
+
+        steps:
+            - name: Open, update or close the failure issue
+              shell: bash
+              run: |
+                  gh label create ci-failure --color B60205 \
+                      --description 'Opened by CI when a workflow fails' --force
+                  issues=$(gh issue list --label ci-failure --state open --limit 100 \
+                      --json number,title --jq '.[] | select(.title == env.TITLE) | .number')
+
+                  if [ "$FAILED" = "true" ]; then
+                      issue=$(head -n 1 <<< "$issues")
+                      if [ -n "$issue" ]; then
+                          gh issue comment "$issue" --body "Failed again. Run: $RUN_URL"
+                      else
+                          gh issue create --title "$TITLE" --label ci-failure \
+                              --body "The GitHub release was not created or updated. Run: $RUN_URL"
+                      fi
+                  else
+                      for issue in $issues; do
+                          gh issue close "$issue" --comment "The release is there now. Run: $RUN_URL"
+                      done
+                  fi
