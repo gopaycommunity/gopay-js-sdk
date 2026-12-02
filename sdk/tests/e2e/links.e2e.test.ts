@@ -153,13 +153,13 @@ describe('payment links — E2E', () => {
             ).rejects.toMatchObject({ name: 'GoPayHTTPError', status: 404 });
         });
 
-        it('400s on a non-numeric link id', async () => {
-            // The spec constrains link_id to ^[0-9]+$. The SDK deliberately does
-            // not enforce that itself — it only rejects an empty id — so this
-            // asserts the gateway is the one drawing the line.
+        it('404s on a non-numeric link id', async () => {
+            // The spec no longer constrains link_id to digits, so the gateway
+            // answers a non-numeric id the way it answers any unknown one. The
+            // SDK only rejects an empty id itself, so this one reaches the gateway.
             await expect(
                 sdk.getPaymentLink(goid, 'not-a-number'),
-            ).rejects.toMatchObject({ name: 'GoPayHTTPError', status: 400 });
+            ).rejects.toMatchObject({ name: 'GoPayHTTPError', status: 404 });
         });
 
         it('reports an expired link as inactive without needing a write', async () => {
