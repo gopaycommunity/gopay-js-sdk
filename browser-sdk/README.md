@@ -360,8 +360,11 @@ In short, the app needs all of the following:
   `org.chromium.intent.action.PAY`,
   `org.chromium.intent.action.IS_READY_TO_PAY` and
   `org.chromium.intent.action.UPDATE_PAYMENT_DETAILS` to the app's manifest.
-- **Publish the integration.** Register the app in the Google Pay & Wallet
-  Console and publish its integration, as Google's guide describes.
+- **Publish the integration.** Google lets an app use Google Pay in its
+  WebView only after the app's integration is published, as Google's guide
+  describes. Registering the app in your own Google Pay & Wallet Console with
+  **Integration type: Gateway** is needed only when the WebView loads a Google
+  Pay checkout that another company hosts.
 
 Do not route the WebView's requests through your own HTTP client with
 `shouldInterceptRequest`; Google does not support that for Google Pay.
