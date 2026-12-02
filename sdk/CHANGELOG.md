@@ -1,3 +1,20 @@
+# [1.28.0](https://github.com/gopaycommunity/gopay-js-sdk/compare/1.27.2...1.28.0) (2026-12-02)
+
+### Bug Fixes
+
+* **browser-sdk:** start Apple Pay on the web in the Apple Pay JS version the server names GPOMA-2831 ([140935c](https://github.com/gopaycommunity/gopay-js-sdk/commit/140935cb15e7b1dac570fb6640ef0ad4451dd6aa))
+* **docs:** describe what an Android app needs for Google Pay in its WebView GPOMA-2714 ([710f874](https://github.com/gopaycommunity/gopay-js-sdk/commit/710f8749fe00aa01c63a76c4bd04ed4f065c1828))
+* **docs:** keep the npm version badges cached for an hour GPOMA-2694 ([aff08ed](https://github.com/gopaycommunity/gopay-js-sdk/commit/aff08edf8a647d3c73186be323176ac9ef4f5592))
+* **docs:** say when an app registers in the Google Pay & Wallet Console GPOMA-2714 ([03fba26](https://github.com/gopaycommunity/gopay-js-sdk/commit/03fba268ce22a915b5403ca5f45be2fd7e44e4ac))
+* update api from next spec GPOMA-2831 ([f062036](https://github.com/gopaycommunity/gopay-js-sdk/commit/f06203668be48706f50e299557c4514eff13b8a6))
+
+### BREAKING CHANGES
+
+* getApplePayInfo() returns the Apple Pay JS version as
+  applePayVersion instead of applepayVersion. The old property was always
+  undefined at runtime; code that read it gets a compile error and should read
+  applePayVersion.
+
 ## [1.27.2](https://github.com/gopaycommunity/gopay-js-sdk/compare/1.27.1...1.27.2) (2026-11-26)
 
 ### Bug Fixes
