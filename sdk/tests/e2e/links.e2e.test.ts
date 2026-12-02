@@ -154,9 +154,11 @@ describe('payment links — E2E', () => {
         });
 
         it('404s on a non-numeric link id', async () => {
-            // The spec no longer constrains link_id to digits, so the gateway
-            // answers a non-numeric id the way it answers any unknown one. The
-            // SDK only rejects an empty id itself, so this one reaches the gateway.
+            // The upstream spec dropped the ^[0-9]+$ pattern on link_id in
+            // GPMAIN-9820, so the gateway answers a non-numeric id the way it
+            // answers any unknown one. The vendored Payments.yaml predates that
+            // change and still lists the pattern and a 400. The SDK only rejects
+            // an empty id itself, so this one reaches the gateway.
             await expect(
                 sdk.getPaymentLink(goid, 'not-a-number'),
             ).rejects.toMatchObject({ name: 'GoPayHTTPError', status: 404 });
