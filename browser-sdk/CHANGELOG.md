@@ -1,3 +1,22 @@
+# [1.15.0](https://github.com/gopaycommunity/gopay-js-sdk/compare/browser-sdk-1.14.1...browser-sdk-1.15.0) (2026-12-02)
+
+### Bug Fixes
+
+* **browser-sdk:** start Apple Pay on the web in the Apple Pay JS version the server names GPOMA-2831 ([140935c](https://github.com/gopaycommunity/gopay-js-sdk/commit/140935cb15e7b1dac570fb6640ef0ad4451dd6aa))
+* **ci:** name the webhook e2e step after what it needs, demo-site on the chosen env GPOMA-2739 ([13d2573](https://github.com/gopaycommunity/gopay-js-sdk/commit/13d2573e3c3d9bfa48029f46b923adfb8aa8bb85))
+* **docs:** describe what an Android app needs for Google Pay in its WebView GPOMA-2714 ([710f874](https://github.com/gopaycommunity/gopay-js-sdk/commit/710f8749fe00aa01c63a76c4bd04ed4f065c1828))
+* **docs:** keep the npm version badges cached for an hour GPOMA-2694 ([aff08ed](https://github.com/gopaycommunity/gopay-js-sdk/commit/aff08edf8a647d3c73186be323176ac9ef4f5592))
+* **docs:** say when an app registers in the Google Pay & Wallet Console GPOMA-2714 ([03fba26](https://github.com/gopaycommunity/gopay-js-sdk/commit/03fba268ce22a915b5403ca5f45be2fd7e44e4ac))
+* **test:** the events paging e2e test makes its own five events, as an environment's event log starts empty each day GPOMA-2739 ([580751a](https://github.com/gopaycommunity/gopay-js-sdk/commit/580751a9dcf5cdd34635b043f806ffa4e931efaa))
+* update api from next spec GPOMA-2831 ([f062036](https://github.com/gopaycommunity/gopay-js-sdk/commit/f06203668be48706f50e299557c4514eff13b8a6))
+
+### BREAKING CHANGES
+
+* getApplePayInfo() returns the Apple Pay JS version as
+  applePayVersion instead of applepayVersion. The old property was always
+  undefined at runtime; code that read it gets a compile error and should read
+  applePayVersion.
+
 ## [1.14.1](https://github.com/gopaycommunity/gopay-js-sdk/compare/browser-sdk-1.14.0...browser-sdk-1.14.1) (2026-11-24)
 
 ### Bug Fixes
