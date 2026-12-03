@@ -128,6 +128,8 @@ export interface paths {
          * @description Returns the data needed to display a QR code for settling the payment by bank transfer.
          *
          *     The response carries the amount, the recipient bank account, and the generated image as a base64 string under the regional format applicable to the payment's currency and recipient country. Requesting a QR code extends the payment's initial timeout to four days and does not change the payment state.
+         *
+         *     QR payment is available only for payments in `CZK` and `EUR`. For a payment in another currency the response is `409`.
          */
         get: operations["get-payments-payment_id-qr-payment-info"];
         put?: never;
@@ -152,11 +154,11 @@ export interface paths {
         put?: never;
         /**
          * Initialise Client Session
-         * @description Opens the client session for the payment and records which GoPay client SDK, and which version of it, works with the payment. The payment's language is set from the `Accept-Language` header: the supported language that the header ranks highest is used. If the header is missing or names no supported language, the payment's language is set to English.
+         * @description Opens the client session for the payment and records which GoPay client SDK, and which version of it, works with the payment. The payment's language is set from the `Accept-Language` header: the supported language that the header ranks highest is used. A region in a language tag is ignored, so `sk-SK` sets Slovak. The supported languages are `cs`, `en`, `sk`, `pl`, `de`, `hu`, `fr`, `es`, `it`, `ru`, `bg`, `ro`, `hr`, `uk`, `et`, `lt`, `lv`, `sl` and `pt`. If the header is missing or names no supported language, the payment's language is set to English. The payment gateway at `gw_url` shows the payment in the payment's language.
          *
          *     The operation may be called repeatedly while the payment is in the `CREATED` state; each call replaces the values recorded by the previous one. Any other state returns `409`.
          *
-         *     The GoPay client SDK calls it when it starts working with the payment. Intended for the GoPay client SDK; the merchant's code does not normally call it.
+         *     The GoPay client SDK calls it when it starts working with the payment. Intended for the GoPay client SDK; the merchant's code does not normally call it. The operation accepts only the payment-scoped token; a merchant access token is rejected with `403`.
          */
         post: operations["post-payments-payment_id-init-session"];
         delete?: never;
@@ -181,7 +183,7 @@ export interface paths {
          *
          *     Intended for the GoPay client SDK; the merchant's code does not normally call it. The same endpoint serves both the web and the in-app case — the configured environment is carried in `environment`.
          */
-        get: operations["get-payments-payment_id-info-google-pay"];
+        get: operations["get-payments-payment_id-google-pay-info"];
         put?: never;
         post?: never;
         delete?: never;
@@ -206,7 +208,7 @@ export interface paths {
          *
          *     Intended for the GoPay client SDK; the merchant's code does not normally call it.
          */
-        get: operations["get-payments-payment_id-info-apple-pay"];
+        get: operations["get-payments-payment_id-apple-pay-info"];
         put?: never;
         post?: never;
         delete?: never;
@@ -257,6 +259,8 @@ export interface paths {
          * @description Completes the Apple Pay merchant validation handshake for the payment session.
          *
          *     The `validationUrl` issued by Apple is forwarded to GoPay, which returns the merchant session that the Apple Pay sheet expects. Intended for the GoPay client SDK; the merchant's code does not normally call it.
+         *
+         *     The domain in `Origin` must be registered for Apple Pay with GoPay, as described on the Setting up Apple Pay page. A domain that is not registered is rejected with `403`. A request without `Origin` is rejected with `400`, as is a `validationUrl` that is not an `https` URL on an Apple Pay host. If Apple refuses the validation, the response is `500`.
          */
         post: operations["post-payments-payment_id-apple-pay-validate"];
         delete?: never;
@@ -277,7 +281,7 @@ export interface paths {
         };
         /**
          * List payment refunds
-         * @description Returns every refund issued against the payment.
+         * @description Returns every refund issued against the payment, newest first.
          */
         get: operations["get-payments-payment_id-refunds"];
         put?: never;
@@ -285,7 +289,12 @@ export interface paths {
          * Refund a payment
          * @description Refunds a paid payment in full or in part. Set `amount` to the payment amount for a
          *     full refund, or to a lower value for a partial refund. A payment can be refunded
-         *     repeatedly until the sum of its refunds reaches the original amount.
+         *     repeatedly until the sum of its refunds reaches the original amount. A request that would
+         *     take the total above the payment amount is rejected with `400`.
+         *
+         *     A card refund is returned in state `REQUESTED` and settles later. A refund of any other
+         *     payment method settles at once and is returned in state `SUCCESS`. A payment can have one
+         *     `REQUESTED` refund at a time; a further refund issued before it finishes is rejected with `409`.
          */
         post: operations["post-payments-payment_id-refunds"];
         delete?: never;
@@ -331,7 +340,7 @@ export interface paths {
         put?: never;
         /**
          * Create a recurrence
-         * @description Registers a recurrence for the eshop and returns it in state `NEW`. The recurrence only stores the payment template — no payment exists until the recurrence is started. `schedule` is required for an `AUTO` recurrence and must be omitted for an `ON_DEMAND` one.
+         * @description Registers a recurrence for the eshop and returns it in state `NEW`. The recurrence only stores the payment template — no payment exists until the recurrence is started. `schedule` is required for an `AUTO` recurrence and must be omitted for an `ON_DEMAND` one. GoPay sets which recurrence types the eshop may use; a type GoPay has not enabled for the eshop fails with `409`.
          */
         post: operations["post-eshops-goid-recurrences"];
         delete?: never;
@@ -359,7 +368,7 @@ export interface paths {
         post?: never;
         /**
          * Stop a recurrence
-         * @description Stops the recurrence permanently. It moves to state `STOPPED` with `stop_reason` `CANCELLED_VIA_API` and creates no further payments. Stopping cannot be undone.
+         * @description Stops the recurrence permanently. It moves to state `STOPPED` with `stop_reason` `CANCELLED_VIA_API` and creates no further payments. Stopping cannot be undone. Returns `409` when the recurrence is already `STOPPED`, when it is `REQUESTED` and its first payment is neither `CANCELED` nor `TIMEOUTED`, or when the payment method of its first payment does not support stopping a recurrence.
          */
         delete: operations["delete-recurrences-rec_id"];
         options?: never;
@@ -381,7 +390,7 @@ export interface paths {
         put?: never;
         /**
          * Start a recurrence
-         * @description Creates the first payment of the recurrence and moves it to state `REQUESTED`. The customer pays that payment at its `gw_url`; once it is paid the recurrence becomes `STARTED` and further payments can be requested. The optional body overrides fields of the stored payment template for this payment only.
+         * @description Creates the first payment of the recurrence and moves it to state `REQUESTED`. The customer pays that payment at its `gw_url`; once it is paid the recurrence becomes `STARTED` and further payments can be requested. The optional body overrides fields of the stored payment template for this payment only. A `REQUESTED` recurrence can be started again once its first payment is `CANCELED` or `TIMEOUTED`; the new payment replaces it. In any other state of the first payment, and for a `STARTED` or `STOPPED` recurrence, the call returns `409`. Starting also fails with `409` on or after `recurrence_date_to`, or when GoPay no longer allows the recurrence type for the eshop.
          */
         post: operations["post-recurrences-rec_id-start"];
         delete?: never;
@@ -404,7 +413,7 @@ export interface paths {
         put?: never;
         /**
          * Create a next payment for a recurrence
-         * @description Creates a further payment from a recurrence that has already reached state `STARTED`. Returns `409` while the recurrence has not been started and its first payment paid. The optional body overrides fields of the stored payment template for this payment only.
+         * @description Creates a further payment from an `ON_DEMAND` recurrence that has already reached state `STARTED`. The optional body overrides fields of the stored payment template for this payment only. Returns `409` when the recurrence cannot create a payment now, such as while it has not been started and its first payment paid, for an `AUTO` recurrence, on or after `recurrence_date_to`, when GoPay no longer allows the recurrence type for the eshop, or once the daily limit of on-demand payments for the recurrence has been reached.
          */
         post: operations["post-recurrences-rec_id-next"];
         delete?: never;
@@ -445,7 +454,7 @@ export interface paths {
             path: {
                 /** @description Unique identifier of a registered merchant website */
                 goid: string;
-                /** @description Link ID returned when the link was created. A non-numeric or negative value is rejected with `400` */
+                /** @description Link ID returned when the link was created */
                 link_id: string;
             };
             cookie?: never;
@@ -564,6 +573,30 @@ export interface paths {
         get: operations["get-card-form-url"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cards/bin-lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Card BIN lookup
+         * @description Returns the card details that follow from the first six to eight digits of a card number, the BIN.
+         *
+         *     If no card details are known for the BIN, the operation returns `404`. A BIN of a card scheme other than Visa or Mastercard always returns `404`.
+         *
+         *     Intended for the GoPay client SDK; the merchant's code does not normally call it.
+         */
+        post: operations["post-cards-bin-lookup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -691,6 +724,8 @@ export interface components {
              *     - `card:write` saves and deletes card tokens
              *     - `event:read` reads the eshop's events
              *     - `shared:read` reads public resources such as public keys
+             *
+             *     Every requested scope must be enabled for the merchant's application. If one of them is not, the request is rejected with `403` and no token is issued. The token carries exactly the requested scopes.
              * @example payment:write payment:read
              */
             scope: string;
@@ -744,7 +779,7 @@ export interface components {
          * @description The JWT string as described by [RFC 7519: JSON Web Token (JWT)](https://datatracker.ietf.org/doc/html/rfc7519)
          *
          *     The JWT claims contain:
-         *     - `sub` -> the Client ID for which the token was issued
+         *     - `sub` -> the Client ID for a token issued with the `client_credentials` grant, the payment ID for a token issued with the `payment_credentials` grant
          *     - `scope` -> the scopes of the token
          *     - `iat` -> timestamp of token issuing
          *     - `exp` -> timestamp of token expiration
@@ -824,7 +859,7 @@ export interface components {
         Currency: "CZK" | "EUR" | "PLN" | "USD" | "GBP" | "HUF" | "RON";
         /**
          * Additional Parameter
-         * @description Additional payment parameters
+         * @description An additional payment parameter. `name` and `value` together may not exceed 511 characters
          * @example {
          *       "name": "Custom param",
          *       "value": "Custom value"
@@ -888,6 +923,49 @@ export interface components {
             payment_secret: string;
         };
         /**
+         * Recurrence Payment Details
+         * @description The payment that `POST /recurrences/{rec_id}/start` or `POST /recurrences/{rec_id}/next` has just created. It has no `charge`, because nothing has charged the payment yet.
+         */
+        "Recurrence-Payment-Details": {
+            /**
+             * @description Identifier of the payment
+             * @example 300000001
+             */
+            id: string;
+            /**
+             * @description Order number given when the payment was created
+             * @example 2025010199
+             */
+            order_number: string;
+            /** @description Payment state */
+            state: components["schemas"]["Payment-State"];
+            /**
+             * @description Total amount in cents
+             * @example 100
+             */
+            amount: number;
+            /** @description Payment currency */
+            currency: components["schemas"]["Currency"];
+            /** @description Customer data */
+            customer: components["schemas"]["Customer"];
+            /**
+             * Format: uri
+             * @description Address of GoPay's hosted payment gateway for this payment, used by the Redirect
+             *     integration. It offers the customer every payment method the eshop has enabled,
+             *     and GoPay drives the payment while the customer is on it. It is a destination the
+             *     customer is sent to and cannot be embedded in the merchant's own checkout.
+             *     `GET /payments/{payment_id}` reports the outcome of a payment paid there in the
+             *     same way as for any other payment.
+             * @example https://gate.gopay.com/gw/123456789
+             */
+            gw_url: string;
+            /**
+             * @description Payment secret that the merchant's server passes to the GoPay client SDK, so that the SDK can act on this payment. **Do not embed in URLs, log or store!**
+             * @example ps_4d2f9a51b7e30c68a1c5e9f03b7d2e46
+             */
+            payment_secret: string;
+        };
+        /**
          * Customer
          * @description Customer details associated with the payment. The email address is required as it is used for authentication and notification purposes.
          * @example {
@@ -940,7 +1018,7 @@ export interface components {
              */
             postal_code?: string;
             /**
-             * @description Customer country code according to [ISO 3166-1 alpha-3](https://en.wikipedia.org/wiki/ISO_3166-1_alpha-3)
+             * @description Customer country code according to [ISO 3166-1 alpha-3](https://en.wikipedia.org/wiki/ISO_3166-1_alpha-3). Any other value is rejected with `400`
              * @example CZE
              */
             country_code?: string;
@@ -952,7 +1030,7 @@ export interface components {
         };
         /**
          * Payment Callback
-         * @description Object holding URLs for callback purposes related to a payment
+         * @description Object holding URLs for callback purposes related to a payment. Each URL is an absolute `http` or `https` URL of at most 512 characters
          * @example {
          *       "notification_url": "https://example.com/notify",
          *       "return_url": "https://example.com/return"
@@ -960,7 +1038,7 @@ export interface components {
          */
         "Payment-Callback": {
             /**
-             * @description URL that receives notifications about the payment. Optional: when it is omitted, notifications go to the notification URL configured for the eshop, and an eshop with none configured receives no notification. When present, it must not be empty
+             * @description URL that receives notifications about the payment. When the payment state changes, GoPay sends it a `GET` request with the payment `id` as a query parameter and an empty body; the merchant's server then reads the payment to learn the new state. Webhook events are not sent here: they go to the notification endpoint configured for the eshop. Optional: when it is omitted, notifications go to the notification URL configured for the eshop, a setting separate from the notification endpoint; an eshop with none configured receives no notification. When present, it must not be empty
              * @example https://example.com/notify
              */
             notification_url?: string;
@@ -1083,12 +1161,12 @@ export interface components {
              * @description Version of the Google Pay API protocol used to encrypt the payment data
              * @example ECv2
              */
-            protocolVersion?: string;
+            protocolVersion: string;
             /**
              * @description Digital signature of the payment data
              * @example MEQCIH6Q4OwQ0jAceFEkGF0JID6sJNXxOEi4r+mA7biRxqBQAiAondqoUpU/bdsrAOpZIsrHQS9nwiiNwOrr24RyPeHA0Q==
              */
-            signature?: string;
+            signature: string;
             /**
              * @description Intermediate signing key from Google used to verify the signature
              * @example {
@@ -1111,12 +1189,14 @@ export interface components {
                  *     ]
                  */
                 signatures?: string[];
+            } & {
+                [key: string]: unknown;
             };
             /**
              * @description JSON-encoded string containing the encrypted payment data
              * @example {"tag":"jpGz1F1Bcoi/fCNxI9n7Qrsw7i7KHrGtTf3NrRclt+U=","ephemeralPublicKey":"BJatyFvFPPD21l8/uLP46Ta1hsKHndf8Z+tAgk+DEPQgYTkhHy19cF3h/bXs0tWTmZtnNm+vlVrKbRU9K8+7cZs=","encryptedMessage":"mKOoXwi8OavZ"}
              */
-            signedMessage?: string;
+            signedMessage: string;
         } & {
             [key: string]: unknown;
         };
@@ -1196,16 +1276,10 @@ export interface components {
         };
         /**
          * Bank Swift
-         * @description SWIFT/BIC code identifying a supported bank. Use `OTHERS` for banks not explicitly listed.
-         *     - `GIBACZPX` - Česká spořitelna (Czech Republic)
-         *     - `KOMBCZPP` - Komerční banka (Czech Republic)
-         *     - `SUBASKBX` - VÚB banka (Slovakia)
-         *     - `GIBASKBX` - Slovenská sporiteľňa (Slovakia)
-         *     - `OTHERS` - Any other supported bank
-         * @example GIBACZPX
-         * @enum {string}
+         * @description SWIFT/BIC code of the recipient's bank, 8 or 11 characters
+         * @example FIOBCZPP
          */
-        "Bank-Swift": "GIBACZPX" | "KOMBCZPP" | "SUBASKBX" | "GIBASKBX" | "OTHERS";
+        "Bank-Swift": string;
         /**
          * Browser Data
          * @description Customer browser data collected for 3-D Secure authentication purposes. This data is forwarded to the card issuer during the authentication flow.
@@ -1269,19 +1343,19 @@ export interface components {
              */
             ip: string;
             /**
-             * @description User-Agent header sent with the request
+             * @description User-Agent header sent with the request. Absent when the request carried none
              * @example Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Mobile Safari/537.36
              */
-            user_agent: string;
+            user_agent?: string;
             /**
-             * @description JSON-encoded Accept headers sent with the request
+             * @description JSON-encoded headers of the request whose name starts with `Accept`, such as `Accept` and `Accept-Language`. Absent when the request carried none
              * @example {"accept-language":"cs;q=0.5","accept-encoding":"gzip, deflate, br, zstd","accept":"application/json, text/plain, *\/*"}
              */
-            accept_header: string;
+            accept_header?: string;
         };
         /**
          * Payment Charge Response
-         * @description The charge started by `POST /payments/{payment_id}/charge`: its state, the instrument used, and any step the customer must complete.
+         * @description The charge started by `POST /payments/{payment_id}/charge`: its state, the instrument used, any step the customer must complete and, for a failed charge, the reason.
          */
         "Payment-Charge-Response": {
             /**
@@ -1295,6 +1369,11 @@ export interface components {
             payment_instrument: components["schemas"]["Payment-Instrument-Data"];
             /** @description The step the customer must complete, such as 3-D Secure authentication. Present when `state` is `ACTION_REQUIRED` */
             action?: components["schemas"]["Payment-Charge-Action"];
+            /**
+             * @description Reason for the charge's failure. Only present when state is `FAILED`
+             * @example Issuer declined the authorisation
+             */
+            fail_reason?: string;
         };
         /**
          * Payment Charge Status Response
@@ -1409,7 +1488,7 @@ export interface components {
          * @example {
          *       "action_type": "EMV3DS",
          *       "state": "CREATED",
-         *       "redirect_url": "https://gate.gopay.com/redirect"
+         *       "redirect_url": "https://gate.gopay.com/gp-gw/api/4.0/payments/300000001/redirect"
          *     }
          */
         "Payment-Charge-Action": components["schemas"]["Emv-3DS-Action"];
@@ -1427,7 +1506,7 @@ export interface components {
          * @example {
          *       "action_type": "EMV3DS",
          *       "state": "CREATED",
-         *       "redirect_url": "https://gate.gopay.com/redirect"
+         *       "redirect_url": "https://gate.gopay.com/gp-gw/api/4.0/payments/300000001/redirect"
          *     }
          */
         "Emv-3DS-Action": {
@@ -1441,7 +1520,7 @@ export interface components {
             /**
              * Format: uri
              * @description URL the customer's browser is sent to for the 3-D Secure step. Present while the charge is in `ACTION_REQUIRED`
-             * @example https://gate.gopay.com/redirect
+             * @example https://gate.gopay.com/gp-gw/api/4.0/payments/300000001/redirect
              */
             redirect_url?: string;
         };
@@ -1454,6 +1533,10 @@ export interface components {
          *     - `AUTHENTICATED_FRICTIONLESS` - The customer was authenticated without a challenge (frictionless flow)
          *     - `NOT_AUTHENTICATED` - The 3-D Secure authentication was not completed
          *     - `FAILED` - The 3-D Secure authentication failed
+         *
+         *     The state describes the authentication only, not the payment. `AUTHENTICATED_FRICTIONLESS` and
+         *     `AUTHENTICATED_CHALLENGE` do not mean that the payment succeeded: the charge can still be
+         *     declined after the authentication. Only a charge in state `SUCCEEDED` confirms the payment.
          * @example CREATED
          * @enum {string}
          */
@@ -1591,7 +1674,7 @@ export interface components {
              */
             sepa?: string;
             /**
-             * @description QR code in the MNB (Magyar Nemzeti Bank) format, commonly used in Hungary. Encoded as a base64 image in the requested format.
+             * @description QR code in the MNB (Magyar Nemzeti Bank) format, commonly used in Hungary. Encoded as a base64 image in the requested format. The API does not return it yet.
              * @example {QR code in base64}
              */
             mnb_qr?: string;
@@ -1668,10 +1751,10 @@ export interface components {
             token: string;
             /**
              * Format: uri
-             * @description URL of the card art image provided by the issuing bank
+             * @description URL of the card art image provided by the issuing bank. Absent when the bank provides none
              * @example https://card.art/pic.png
              */
-            card_art_url: string;
+            card_art_url?: string;
             /**
              * @description Card brand or tier (e.g. GOLD, PLATINUM, STANDARD)
              * @example GOLD
@@ -1696,7 +1779,7 @@ export interface components {
          * @description Current status of a permanent card token.
          *     - `ACTIVE` - The token is valid and can be used for payments
          *     - `SUSPENDED` - The token is temporarily suspended and cannot be used
-         *     - `DELETED` - The token has been permanently deleted
+         *     - `DELETED` - The token has been permanently deleted. A deleted card is no longer readable; `GET /cards/tokens/{card_id}` answers `404`
          * @example ACTIVE
          * @enum {string}
          */
@@ -1764,13 +1847,66 @@ export interface components {
         "Card-Form-URL": {
             /**
              * @description URL of the hosted card input form
-             * @example https://secure.gopay.com/gp-card-comm/q/form
+             * @example https://secure.gopay.com/gp-card-comm/q/form-v4/index.html
              */
             card_form_url?: string;
         };
         /**
+         * BIN Lookup Request
+         * @description Request body for looking up the card details of a BIN.
+         * @example {
+         *       "bin": "406821"
+         *     }
+         */
+        "Bin-Lookup-Request": {
+            /**
+             * @description First six to eight digits of the card number
+             * @example 406821
+             */
+            bin: string;
+        };
+        /**
+         * BIN Lookup Response
+         * @description Card details of a BIN. `scheme`, `corporate`, `brand` and `service_type` have the same meaning as in [Permanent Card Token Details](#/schemas/Permanent-Card-Token-Details).
+         * @example {
+         *       "scheme": "VISA",
+         *       "corporate": false,
+         *       "brand": "GOLD",
+         *       "service_type": "DEBIT",
+         *       "issuer": "Komerční banka, a.s.",
+         *       "issuer_country": "CZE"
+         *     }
+         */
+        "Bin-Lookup-Response": {
+            /** @description Card network scheme */
+            scheme: components["schemas"]["Card-scheme"];
+            /**
+             * @description Whether the card is a corporate (business) card
+             * @default false
+             * @example false
+             */
+            corporate: boolean;
+            /**
+             * @description Card brand or tier (e.g. GOLD, PLATINUM, STANDARD)
+             * @example GOLD
+             */
+            brand?: string;
+            /** @description Whether the card is a debit or credit card */
+            service_type?: components["schemas"]["Card-Service-Type"];
+            /**
+             * @description Name of the bank that issued the card
+             * @example Komerční banka, a.s.
+             */
+            issuer?: string;
+            /**
+             * @description Country of the bank that issued the card, as an ISO 3166-1 alpha-3 code
+             * @example CZE
+             */
+            issuer_country?: string;
+        };
+        /**
          * Error Response Body
-         * @description Standard error response body returned for all API error responses. Contains the HTTP status code, error type, a human-readable message, and additional diagnostic details.
+         * @description Standard error response body returned for all API error responses. Contains the HTTP status code, error type, a human-readable message and, where there is more to say, further detail.
          */
         "Error-Response-Body": {
             /**
@@ -1789,10 +1925,10 @@ export interface components {
              */
             message: string;
             /**
-             * @description Detailed error description
+             * @description Further detail on the failure, such as the fields that failed validation. Present only when GoPay has more to add than `message`, mostly on `400`
              * @example The field `payment_instrument` is required
              */
-            detail: string;
+            detail?: string;
             /**
              * @description Request path
              * @example /payments/123/charge
@@ -1856,10 +1992,10 @@ export interface components {
             created_at: string;
             /**
              * Format: date-time
-             * @description When the refund state last changed. Null until the state changes for the first time
+             * @description When the refund state last changed. Absent until the state changes for the first time
              * @example 2025-12-10T10:35:00Z
              */
-            updated_at?: string | null;
+            updated_at?: string;
         };
         /**
          * Refund State
@@ -1934,7 +2070,7 @@ export interface components {
             schedule: components["schemas"]["Recurrence-Schedule"];
             /**
              * Format: date
-             * @description Last day on which the recurrence may create a payment, as yyyy-MM-dd
+             * @description First day on which the recurrence no longer creates a payment, as yyyy-MM-dd. Payments can be created up to the day before. It must be later than today and earlier than 2100-12-31, otherwise the request fails with `400`
              * @example 2027-09-04
              */
             recurrence_date_to: string;
@@ -1972,7 +2108,7 @@ export interface components {
             type: "ON_DEMAND";
             /**
              * Format: date
-             * @description Last day on which the recurrence may create a payment, as yyyy-MM-dd
+             * @description First day on which the recurrence no longer creates a payment, as yyyy-MM-dd. Payments can be created up to the day before. It must be later than today and earlier than 2100-12-31, otherwise the request fails with `400`
              * @example 2027-09-04
              */
             recurrence_date_to: string;
@@ -2011,7 +2147,7 @@ export interface components {
             schedule?: components["schemas"]["Recurrence-Schedule"];
             /**
              * Format: date
-             * @description Last day on which the recurrence may create a payment, as yyyy-MM-dd
+             * @description First day on which the recurrence no longer creates a payment, as yyyy-MM-dd. Payments can be created up to the day before
              * @example 2027-09-04
              */
             recurrence_date_to: string;
@@ -2094,7 +2230,7 @@ export interface components {
         "Recurrence-Stop-Reason": "RECURRENCE_EXPIRED" | "CARD_EXPIRED" | "CANCELLED_VIA_API" | "CANCELLED_VIA_BACKOFFICE" | "CANCELLED_BY_GOPAY" | "UNKNOWN";
         /**
          * Customer Override
-         * @description Customer fields to replace for a single payment. Unlike `Customer` no field is required — the recurrence's stored customer supplies whatever is omitted, merged field by field. Unknown fields are rejected.
+         * @description Customer fields to replace for a single payment. Unlike `Customer` no field is required — the recurrence's stored customer supplies whatever is omitted, merged field by field. A field that is present must not be empty. Unknown fields are rejected.
          * @example {
          *       "first_name": "John",
          *       "last_name": "Doe"
@@ -2138,7 +2274,7 @@ export interface components {
              */
             postal_code?: string;
             /**
-             * @description Customer country code according to [ISO 3166-1 alpha-3](https://en.wikipedia.org/wiki/ISO_3166-1_alpha-3)
+             * @description Customer country code according to [ISO 3166-1 alpha-3](https://en.wikipedia.org/wiki/ISO_3166-1_alpha-3). Any other value is rejected with `400`
              * @example CZE
              */
             country_code?: string;
@@ -2149,8 +2285,27 @@ export interface components {
             customer_id?: string;
         };
         /**
+         * Callback Override
+         * @description Callback URLs to replace for a single payment. Unlike `Payment Callback` no field is required — the recurrence's stored callback supplies whatever is omitted, merged field by field. A field that is present must not be empty. Unknown fields are rejected.
+         * @example {
+         *       "return_url": "https://example.com/return"
+         *     }
+         */
+        "Callback-Override": {
+            /**
+             * @description URL that receives notifications about the payment: a `GET` request with the payment `id` as a query parameter, sent when the payment state changes. Webhook events go to the notification endpoint configured for the eshop instead. An absolute `http` or `https` URL
+             * @example https://example.com/notify
+             */
+            notification_url?: string;
+            /**
+             * @description URL the customer's browser is sent to at the end of the hosted gateway flow, and after the 3-D Secure step in a checkout integration. An absolute `http` or `https` URL without a fragment (`#…`)
+             * @example https://example.com/return
+             */
+            return_url?: string;
+        };
+        /**
          * Payment Instance Override
-         * @description Fields that replace the recurrence's stored payment template for a single payment. Omitted fields keep the stored value; `customer` is merged field by field rather than replaced. Unknown fields are rejected.
+         * @description Fields that replace the recurrence's stored payment template for a single payment. Omitted fields keep the stored value; `customer` and `callback` are merged field by field rather than replaced. A string that is present must not be empty. Unknown fields are rejected.
          * @example {
          *       "amount": 9900,
          *       "order_number": "2025010199",
@@ -2183,7 +2338,7 @@ export interface components {
              */
             order_description?: string;
             /**
-             * @description Additional parameters for the payment
+             * @description Additional parameters for the payment. A non-empty array replaces the stored parameters; an empty one keeps them
              * @example [
              *       {
              *         "name": "Custom param",
@@ -2194,8 +2349,8 @@ export interface components {
             additional_params?: components["schemas"]["Additional-Param"][];
             /** @description Customer fields to replace; omitted ones keep the stored value */
             customer?: components["schemas"]["Customer-Override"];
-            /** @description URLs for the return redirect and the notifications */
-            callback?: components["schemas"]["Payment-Callback"];
+            /** @description Callback URLs to replace; omitted ones keep the stored value */
+            callback?: components["schemas"]["Callback-Override"];
         };
         /**
          * Link Create Request
@@ -2312,7 +2467,7 @@ export interface components {
              */
             order_description?: string;
             /**
-             * @description Additional parameters for the payment. Each `name` must not contain `=`, and `name` and `value` together may not exceed 511 characters
+             * @description Additional parameters for the payment. Each `name` must not contain `=`
              * @example [
              *       {
              *         "name": "Custom param",
@@ -2323,7 +2478,7 @@ export interface components {
             additional_params?: components["schemas"]["Additional-Param"][];
             /** @description Information about the customer. The email address is required */
             customer: components["schemas"]["Customer"];
-            /** @description URLs for the return redirect and the notifications. `return_url` is required, `notification_url` is optional. Each must be http or https and at most 512 characters long */
+            /** @description URLs for the return redirect and the notifications. `return_url` is required, `notification_url` is optional */
             callback: components["schemas"]["Payment-Callback"];
         };
         /**
@@ -2333,7 +2488,7 @@ export interface components {
         "Validate-Merchant-Request": {
             /**
              * Format: uri
-             * @description The validation URL Apple Pay issued for the session
+             * @description The HTTPS validation URL Apple Pay issued for the session, passed on unchanged. Only Apple Pay hosts are accepted
              * @example https://apple-pay-gateway.apple.com/paymentservices/paymentSession
              */
             validationUrl: string;
@@ -2347,7 +2502,7 @@ export interface components {
             client_type: components["schemas"]["Client-Type"];
             /**
              * @description Version of the GoPay client SDK that calls the operation
-             * @example 1.4.0
+             * @example 1.12.0
              */
             client_version: string;
         };
@@ -2959,8 +3114,11 @@ export interface components {
                         }[];
                         /** @description Amount and currency shown in the Google Pay sheet */
                         transactionInfo?: {
-                            /** @description Currency of the payment */
-                            currencyCode?: components["schemas"]["Currency"];
+                            /**
+                             * @description ISO 4217 code of the payment currency
+                             * @example CZK
+                             */
+                            currencyCode?: string;
                             /**
                              * @description ISO 3166-1 alpha-2 code of the merchant's country
                              * @example CZ
@@ -3038,8 +3196,11 @@ export interface components {
                          * @example CZ
                          */
                         countryCode?: string;
-                        /** @description Currency of the payment */
-                        currencyCode?: components["schemas"]["Currency"];
+                        /**
+                         * @description ISO 4217 code of the payment currency
+                         * @example CZK
+                         */
+                        currencyCode?: string;
                         /**
                          * @description Billing contact fields Apple Pay asks for
                          * @example []
@@ -3260,7 +3421,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["Payment-Create-Request"];
             };
@@ -3373,7 +3534,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["Payment-Charge-Input"];
             };
@@ -3399,7 +3560,7 @@ export interface operations {
     "get-payments-payment_id-qr-payment-info": {
         parameters: {
             query?: {
-                /** @description Image format of the generated QR code */
+                /** @description Image format of the generated QR code. A value other than lowercase `png` or `svg`, including an empty value, is rejected with `400` */
                 format?: "png" | "svg";
             };
             header?: never;
@@ -3420,6 +3581,7 @@ export interface operations {
                     "application/json": components["schemas"]["QR-Payment-Details"];
                 };
             };
+            400: components["responses"]["Bad-Request-400-Response"];
             401: components["responses"]["Unauthorized-401-Response"];
             403: components["responses"]["Forbidden-403-Response"];
             404: components["responses"]["Not-Found-404-Response"];
@@ -3431,7 +3593,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description The customer's preferred languages. The supported language ranked highest becomes the language of the payment. The browser adds it automatically */
+                /** @description The customer's preferred languages. The supported language ranked highest becomes the language of the payment. The browser SDK leaves the header to the browser, which sends the languages set in it; the Android and iOS SDKs send the device's languages */
                 "Accept-Language"?: string;
             };
             path: {
@@ -3461,7 +3623,7 @@ export interface operations {
             500: components["responses"]["Internal-Server-Error-500-Response"];
         };
     };
-    "get-payments-payment_id-info-google-pay": {
+    "get-payments-payment_id-google-pay-info": {
         parameters: {
             query?: never;
             header?: never;
@@ -3481,7 +3643,7 @@ export interface operations {
             500: components["responses"]["Internal-Server-Error-500-Response"];
         };
     };
-    "get-payments-payment_id-info-apple-pay": {
+    "get-payments-payment_id-apple-pay-info": {
         parameters: {
             query?: never;
             header?: never;
@@ -3525,7 +3687,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description The origin of the page where the Apple Pay button is displayed. The browser adds it automatically */
+                /** @description The origin of the page where the Apple Pay button is displayed. The browser adds it automatically. Its domain must be registered for Apple Pay with GoPay */
                 Origin: string;
             };
             path: {
@@ -3600,7 +3762,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The new refund */
+            /** @description The new refund, in state `REQUESTED` for a card payment or `SUCCESS` for any other payment method */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -3692,6 +3854,8 @@ export interface operations {
             /** @description The recurrence */
             200: {
                 headers: {
+                    /** @description The response must not be cached */
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3753,7 +3917,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Payment-Details"];
+                    "application/json": components["schemas"]["Recurrence-Payment-Details"];
                 };
             };
             400: components["responses"]["Bad-Request-400-Response"];
@@ -3787,7 +3951,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Payment-Details"];
+                    "application/json": components["schemas"]["Recurrence-Payment-Details"];
                 };
             };
             400: components["responses"]["Bad-Request-400-Response"];
@@ -3837,7 +4001,7 @@ export interface operations {
             path: {
                 /** @description Unique identifier of a registered merchant website */
                 goid: string;
-                /** @description Link ID returned when the link was created. A non-numeric or negative value is rejected with `400` */
+                /** @description Link ID returned when the link was created */
                 link_id: string;
             };
             cookie?: never;
@@ -3853,7 +4017,6 @@ export interface operations {
                     "application/json": components["schemas"]["Link-Details"];
                 };
             };
-            400: components["responses"]["Bad-Request-400-Response"];
             401: components["responses"]["Unauthorized-401-Response"];
             403: components["responses"]["Forbidden-403-Response"];
             404: components["responses"]["Not-Found-404-Response"];
@@ -3867,7 +4030,7 @@ export interface operations {
             path: {
                 /** @description Unique identifier of a registered merchant website */
                 goid: string;
-                /** @description Link ID returned when the link was created. A non-numeric or negative value is rejected with `400` */
+                /** @description Link ID returned when the link was created */
                 link_id: string;
             };
             cookie?: never;
@@ -3881,7 +4044,6 @@ export interface operations {
                 };
                 content?: never;
             };
-            400: components["responses"]["Bad-Request-400-Response"];
             401: components["responses"]["Unauthorized-401-Response"];
             403: components["responses"]["Forbidden-403-Response"];
             404: components["responses"]["Not-Found-404-Response"];
@@ -3896,7 +4058,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["Token-Create-Request"];
             };
@@ -3982,6 +4144,10 @@ export interface operations {
             /** @description The public encryption key */
             200: {
                 headers: {
+                    /** @description Server time at which the response was produced. The GoPay client SDK uses it as the issue time of the encrypted card */
+                    Date?: string;
+                    /** @description The response must not be cached */
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4016,6 +4182,35 @@ export interface operations {
             500: components["responses"]["Internal-Server-Error-500-Response"];
         };
     };
+    "post-cards-bin-lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Bin-Lookup-Request"];
+            };
+        };
+        responses: {
+            /** @description Card details of the BIN */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bin-Lookup-Response"];
+                };
+            };
+            400: components["responses"]["Bad-Request-400-Response"];
+            401: components["responses"]["Unauthorized-401-Response"];
+            403: components["responses"]["Forbidden-403-Response"];
+            404: components["responses"]["Not-Found-404-Response"];
+            500: components["responses"]["Internal-Server-Error-500-Response"];
+        };
+    };
     "get-browser-data": {
         parameters: {
             query?: never;
@@ -4028,6 +4223,8 @@ export interface operations {
             /** @description The browser data derived from the request */
             200: {
                 headers: {
+                    /** @description The response must not be cached */
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4116,7 +4313,6 @@ export interface operations {
                     "application/json": components["schemas"]["Event"];
                 };
             };
-            400: components["responses"]["Bad-Request-400-Response"];
             401: components["responses"]["Unauthorized-401-Response"];
             403: components["responses"]["Forbidden-403-Response"];
             404: components["responses"]["Not-Found-404-Response"];
