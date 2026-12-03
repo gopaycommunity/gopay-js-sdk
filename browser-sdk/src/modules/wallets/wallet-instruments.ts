@@ -61,28 +61,40 @@ export function extractApplePayInstrument(
 export function extractGooglePayInstrument(
     paymentMethodData: GooglePayPaymentMethodData,
 ): WalletChargeData {
-    let tokenData: {
-        protocolVersion?: string;
-        signature?: string;
-        intermediateSigningKey?: { signedKey?: string; signatures?: string[] };
-        signedMessage?: string;
-    };
+    let parsed: unknown;
     try {
-        tokenData = JSON.parse(paymentMethodData.tokenizationData.token);
+        parsed = JSON.parse(paymentMethodData.tokenizationData.token);
     } catch {
         throw new GoPaySDKError(
             '[GoPayBrowserSDK] Google Pay: failed to parse payment token.',
             { errorCode: GoPayErrorCodes.WALLET_BUTTON_ERROR },
         );
     }
+    // Valid JSON is not necessarily an object: `null`, a number or a string
+    // would otherwise escape below as a raw TypeError instead of a GoPaySDKError.
+    if (typeof parsed !== 'object' || parsed === null) {
+        throw new GoPaySDKError(
+            '[GoPayBrowserSDK] Google Pay: payment token is not a JSON object.',
+            { errorCode: GoPayErrorCodes.WALLET_BUTTON_ERROR },
+        );
+    }
+    const tokenData = parsed as {
+        protocolVersion?: unknown;
+        signature?: unknown;
+        intermediateSigningKey?: { signedKey?: string; signatures?: string[] };
+        signedMessage?: unknown;
+    };
 
     // The API requires all three; a token without one would only come back as a 400
     // from the charge, after the customer has already confirmed the Google Pay sheet.
     const { protocolVersion, signature, signedMessage } = tokenData;
     if (
         typeof protocolVersion !== 'string' ||
+        protocolVersion === '' ||
         typeof signature !== 'string' ||
-        typeof signedMessage !== 'string'
+        signature === '' ||
+        typeof signedMessage !== 'string' ||
+        signedMessage === ''
     ) {
         throw new GoPaySDKError(
             '[GoPayBrowserSDK] Google Pay: payment token lacks protocolVersion, signature or signedMessage.',

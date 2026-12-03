@@ -148,4 +148,39 @@ describe('extractGooglePayInstrument()', () => {
             );
         },
     );
+
+    it.each(['protocolVersion', 'signature', 'signedMessage'])(
+        'throws WALLET_BUTTON_ERROR when %s is an empty string',
+        (field) => {
+            const tokenData: Record<string, unknown> = {
+                protocolVersion: 'ECv2',
+                signature: 'sig==',
+                signedMessage: '{"encryptedMessage":"enc=="}',
+                [field]: '',
+            };
+            expect(() =>
+                extractGooglePayInstrument({
+                    tokenizationData: { token: JSON.stringify(tokenData) },
+                }),
+            ).toThrow(
+                expect.objectContaining({
+                    errorCode: GoPayErrorCodes.WALLET_BUTTON_ERROR,
+                }),
+            );
+        },
+    );
+
+    it.each(['null', '42', '"ECv2"'])(
+        'throws GoPaySDKError, not a TypeError, when the token parses to %s',
+        (token) => {
+            expect(() =>
+                extractGooglePayInstrument({ tokenizationData: { token } }),
+            ).toThrow(
+                expect.objectContaining({
+                    name: GoPaySDKError.name,
+                    errorCode: GoPayErrorCodes.WALLET_BUTTON_ERROR,
+                }),
+            );
+        },
+    );
 });
