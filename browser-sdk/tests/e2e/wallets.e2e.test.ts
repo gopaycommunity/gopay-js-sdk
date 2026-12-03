@@ -28,9 +28,13 @@ describe('wallet info — browser E2E', () => {
     it('getApplePayAppInfo() answers for the attached payment', async () => {
         // Two legitimate answers, because the endpoint is gated on a merchant
         // capability rather than on the payment: a merchant without Apple Pay
-        // in-app enabled gets 403 FORBIDDEN naming exactly that. Asserting only
+        // in-app enabled gets 409 CONFLICT naming exactly that. Asserting only
         // the 200 would make this suite fail on every merchant that has not
         // enabled it, which is the usual case on a dev environment.
+        // 409, not 403: the errors page keeps 403 for a credential that is not
+        // allowed, and a feature GoPay has not enabled for the eshop is the
+        // state of the system, like a disabled QR payment. The gateway answered
+        // 403 until GPMAIN-9846; a 403 here now means that change was reverted.
         try {
             const info = await attached.sdk.getApplePayAppInfo();
             expect(info).toBeTypeOf('object');
@@ -38,12 +42,12 @@ describe('wallet info — browser E2E', () => {
         } catch (error) {
             expect(error).toBeInstanceOf(GoPayHTTPError);
             const http = error as GoPayHTTPError;
-            expect(http.status).toBe(403);
+            expect(http.status).toBe(409);
             // `endpoint` rather than the message: the message is deliberately
             // just the status, and this proves the refusal came from the
             // endpoint under test rather than from the attach before it.
             expect(String(http.endpoint)).toContain('apple-pay/app-info');
-            expect(http.body).toMatchObject({ error: 'FORBIDDEN' });
+            expect(http.body).toMatchObject({ error: 'CONFLICT' });
         }
     });
 
