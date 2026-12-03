@@ -127,4 +127,25 @@ describe('extractGooglePayInstrument()', () => {
             }),
         );
     });
+
+    it.each(['protocolVersion', 'signature', 'signedMessage'])(
+        'throws WALLET_BUTTON_ERROR when the token lacks %s, which the API requires',
+        (field) => {
+            const tokenData: Record<string, unknown> = {
+                protocolVersion: 'ECv2',
+                signature: 'sig==',
+                signedMessage: '{"encryptedMessage":"enc=="}',
+            };
+            delete tokenData[field];
+            expect(() =>
+                extractGooglePayInstrument({
+                    tokenizationData: { token: JSON.stringify(tokenData) },
+                }),
+            ).toThrow(
+                expect.objectContaining({
+                    errorCode: GoPayErrorCodes.WALLET_BUTTON_ERROR,
+                }),
+            );
+        },
+    );
 });

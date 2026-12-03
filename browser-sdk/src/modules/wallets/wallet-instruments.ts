@@ -76,14 +76,28 @@ export function extractGooglePayInstrument(
         );
     }
 
+    // The API requires all three; a token without one would only come back as a 400
+    // from the charge, after the customer has already confirmed the Google Pay sheet.
+    const { protocolVersion, signature, signedMessage } = tokenData;
+    if (
+        typeof protocolVersion !== 'string' ||
+        typeof signature !== 'string' ||
+        typeof signedMessage !== 'string'
+    ) {
+        throw new GoPaySDKError(
+            '[GoPayBrowserSDK] Google Pay: payment token lacks protocolVersion, signature or signedMessage.',
+            { errorCode: GoPayErrorCodes.WALLET_BUTTON_ERROR },
+        );
+    }
+
     const input: GooglePayInput = {
         input_type: 'GOOGLE_PAY',
-        protocolVersion: tokenData.protocolVersion,
-        signature: tokenData.signature,
+        protocolVersion,
+        signature,
         ...(tokenData.intermediateSigningKey && {
             intermediateSigningKey: tokenData.intermediateSigningKey,
         }),
-        signedMessage: tokenData.signedMessage,
+        signedMessage,
     };
     return {
         payment_instrument: 'PAYMENT_CARD',
