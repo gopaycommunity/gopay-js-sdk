@@ -29,7 +29,9 @@ export type RecurrenceDetails = components['schemas']['Recurrence-Details'];
 export type PaymentInstanceOverride =
     components['schemas']['Payment-Instance-Override'];
 
-type PaymentDetails = components['schemas']['Payment-Details'];
+/** The payment a recurrence creates: a payment's details without a `charge`. */
+type RecurrencePaymentDetails =
+    components['schemas']['Recurrence-Payment-Details'];
 
 /** Options for {@link awaitRecurrenceState}. */
 export type AwaitRecurrenceStateOptions =
@@ -130,9 +132,9 @@ export function createRecurrencesApi(client: HttpClient) {
             recId: string,
             override?: PaymentInstanceOverride,
             options?: { signal?: AbortSignal },
-        ): Promise<PaymentDetails> {
+        ): Promise<RecurrencePaymentDetails> {
             const rid = requirePathSegment(recId, 'recId');
-            return client.post<PaymentDetails>(
+            return client.post<RecurrencePaymentDetails>(
                 `/recurrences/${rid}/start`,
                 override,
                 options,
@@ -158,9 +160,9 @@ export function createRecurrencesApi(client: HttpClient) {
             recId: string,
             override?: PaymentInstanceOverride,
             options?: { signal?: AbortSignal },
-        ): Promise<PaymentDetails> {
+        ): Promise<RecurrencePaymentDetails> {
             const rid = requirePathSegment(recId, 'recId');
-            return client.post<PaymentDetails>(
+            return client.post<RecurrencePaymentDetails>(
                 `/recurrences/${rid}/next`,
                 override,
                 options,

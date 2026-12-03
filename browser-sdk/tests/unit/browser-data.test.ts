@@ -178,6 +178,41 @@ describe('fetchBrowserData()', () => {
         expect(data.javascript_enabled).toBe(true);
     });
 
+    it('keeps the local user_agent and accept_header when the API leaves them out', async () => {
+        // The spec makes both optional: the API omits a header the request did
+        // not carry. Rejecting that answer would fail the charge it precedes.
+        vi.stubGlobal('navigator', {
+            language: 'cs-CZ',
+            userAgent: 'LocalGuess/9.9',
+        });
+        fetchMock.mockResolvedValue(makeResponse({ ip: DETECTED.ip }));
+
+        const data = await fetchBrowserData(client);
+
+        expect(data.ip).toBe(DETECTED.ip);
+        expect(data.user_agent).toBe('LocalGuess/9.9');
+        expect(JSON.parse(data.accept_header)).toHaveProperty(
+            'accept',
+            SDK_ACCEPT_HEADER,
+        );
+    });
+
+    it.each([
+        ['no ip', { user_agent: 'x', accept_header: '{}' }],
+        ['an empty ip', { ...DETECTED, ip: '' }],
+        ['a user_agent that is not a string', { ...DETECTED, user_agent: 1 }],
+        ['an accept_header that is null', { ...DETECTED, accept_header: null }],
+    ])('rejects an answer with %s as NETWORK_ERROR', async (_, body) => {
+        fetchMock.mockResolvedValue(makeResponse(body));
+
+        const err = await fetchBrowserData(client).catch((e: unknown) => e);
+
+        expect(err).toBeInstanceOf(GoPaySDKError);
+        expect((err as GoPaySDKError).errorCode).toBe(
+            GoPayErrorCodes.NETWORK_ERROR,
+        );
+    });
+
     it('authenticates with the shareable key, not a stored payment token', async () => {
         // The endpoint is secured by shareable_key alone — a Bearer token from
         // attachPayment() would be rejected.

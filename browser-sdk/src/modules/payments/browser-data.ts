@@ -96,6 +96,10 @@ export function collectBrowserData(): BrowserData {
  * The endpoint's answer goes straight into a 3-D Secure payload, so its shape is
  * checked rather than asserted — a cast would let a proxy's error page through
  * as `browser_data`.
+ *
+ * Only `ip` is required. The API leaves out `user_agent` and `accept_header`
+ * when the request carried no such header, and the merge in
+ * {@link fetchBrowserData} then keeps the locally collected value.
  */
 function isBrowserDataDetected(value: unknown): value is BrowserDataDetected {
     if (typeof value !== 'object' || value === null) {
@@ -105,8 +109,8 @@ function isBrowserDataDetected(value: unknown): value is BrowserDataDetected {
     return (
         typeof ip === 'string' &&
         ip !== '' &&
-        typeof user_agent === 'string' &&
-        typeof accept_header === 'string'
+        (user_agent === undefined || typeof user_agent === 'string') &&
+        (accept_header === undefined || typeof accept_header === 'string')
     );
 }
 
