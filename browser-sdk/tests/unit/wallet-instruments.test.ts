@@ -170,6 +170,52 @@ describe('extractGooglePayInstrument()', () => {
         },
     );
 
+    it.each([
+        ['a string', 'key'],
+        ['null', null],
+        ['an array', ['key']],
+        ['a signedKey that is not a string', { signedKey: 1 }],
+        ['signatures that are not a list', { signatures: 'isig==' }],
+        ['a signature that is not a string', { signatures: ['isig==', 2] }],
+    ])(
+        'throws WALLET_BUTTON_ERROR when intermediateSigningKey is %s',
+        (_, intermediateSigningKey) => {
+            const token = JSON.stringify({
+                protocolVersion: 'ECv2',
+                signature: 'sig==',
+                intermediateSigningKey,
+                signedMessage: '{"encryptedMessage":"enc=="}',
+            });
+            expect(() =>
+                extractGooglePayInstrument({ tokenizationData: { token } }),
+            ).toThrow(
+                expect.objectContaining({
+                    errorCode: GoPayErrorCodes.WALLET_BUTTON_ERROR,
+                }),
+            );
+        },
+    );
+
+    it('passes an intermediateSigningKey with only some members, or extra ones, through unchanged', () => {
+        // The spec makes both members optional and allows others.
+        const intermediateSigningKey = {
+            signedKey: '{"keyValue":"key=="}',
+            future: { kept: true },
+        };
+        const result = extractGooglePayInstrument({
+            tokenizationData: {
+                token: JSON.stringify({
+                    protocolVersion: 'ECv2',
+                    signature: 'sig==',
+                    intermediateSigningKey,
+                    signedMessage: '{"encryptedMessage":"enc=="}',
+                }),
+            },
+        });
+        const input = result.input as Record<string, unknown>;
+        expect(input.intermediateSigningKey).toEqual(intermediateSigningKey);
+    });
+
     it.each(['null', '42', '"ECv2"'])(
         'throws GoPaySDKError, not a TypeError, when the token parses to %s',
         (token) => {
