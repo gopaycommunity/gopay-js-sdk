@@ -1,3 +1,29 @@
+# [1.16.0](https://github.com/gopaycommunity/gopay-js-sdk/compare/browser-sdk-1.15.0...browser-sdk-1.16.0) (2026-12-07)
+
+### Bug Fixes
+
+* **browser-sdk:** refuse a Google Pay token that is not an object or has an empty field GPOMA-2881 ([a77cf7b](https://github.com/gopaycommunity/gopay-js-sdk/commit/a77cf7bc16f7e24dec399fedc0006b22b781a5d1))
+* **browser-sdk:** refuse a Google Pay token with a malformed intermediateSigningKey GPOMA-2881 ([0603d17](https://github.com/gopaycommunity/gopay-js-sdk/commit/0603d173c452cb40cfb9d2a178380baa282a07f5))
+* **browser-sdk:** refuse a Google Pay token without the fields the charge requires GPOMA-2881 ([71082b2](https://github.com/gopaycommunity/gopay-js-sdk/commit/71082b2eb70c0ea556abc86649241b38eb6aa6d1))
+* follow the optional and narrowed fields of the regenerated spec GPOMA-2881 ([88c69e9](https://github.com/gopaycommunity/gopay-js-sdk/commit/88c69e9b7e43894c5aacee4b0dce892c04c7e5c7))
+* **test:** expect 409 for a merchant without Apple Pay in-app, as the gateway answers since GPMAIN-9846 GPOMA-2881 ([5377ed4](https://github.com/gopaycommunity/gopay-js-sdk/commit/5377ed45f971972a7a3cc9e496d2bd680efabbef))
+* update api from next spec GPOMA-2881 ([2a9643a](https://github.com/gopaycommunity/gopay-js-sdk/commit/2a9643a8129e1493023245e8bfcd3559af746dec))
+
+### BREAKING CHANGES
+
+* the types follow the current spec, with no change at runtime.
+  Code that relied on the old types gets a compile error where it read a field
+  the API never sent, or built a request the API rejects:
+  - GooglePayInput requires protocolVersion, signature and signedMessage.
+  - BrowserDataDetected has user_agent and accept_header optional.
+  - startRecurrence() and createNextPayment() return no charge.
+  - The error body's detail is optional.
+  - Bank-Swift and the Google Pay currencyCode are plain strings.
+  - The operations keys get-payments-payment_id-info-google-pay and
+    get-payments-payment_id-info-apple-pay are now
+    get-payments-payment_id-google-pay-info and
+    get-payments-payment_id-apple-pay-info.
+
 # [1.15.0](https://github.com/gopaycommunity/gopay-js-sdk/compare/browser-sdk-1.14.1...browser-sdk-1.15.0) (2026-12-02)
 
 ### Bug Fixes
