@@ -623,7 +623,9 @@ works before `attachPayment()`.
 
 `ip`, `user_agent` and `accept_header` describe the connection rather than the page, and the
 browser cannot determine them on its own, so they come from `GET /cards/browser-data`, which
-derives them from the request that fetched them. The remaining fields are read locally:
+derives them from the request that fetched them. The API leaves out `user_agent` or
+`accept_header` when the request carried no such header; the SDK then keeps the value it
+collected locally. The remaining fields are read locally:
 
 | Field | Source |
 |---|---|
