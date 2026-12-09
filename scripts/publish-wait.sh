@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 #
 # Pushes every release tag this pipeline created to the GitHub mirror, one per push, then waits
-# for the npm-publish run of each and fails if it did not publish.
+# until the npm registry serves each released version and fails if one never appears.
 #
-# The tag push itself starts the workflow: npm-publish.yml listens on the `create` event, which
-# GitHub does not suppress for [skip ci] commits (only push and pull_request are). No token is
-# needed — the mirror is public, so its workflow runs are readable anonymously.
+# The tag push itself starts the publish: npm-publish.yml listens on the `create` event, which
+# GitHub does not suppress for [skip ci] commits (only push and pull_request are).
+#
+# The wait asks the npm registry, not the GitHub API. The registry is what integrators install
+# from, so a version there proves the publish end to end, including a run that went green without
+# publishing (GOPAY_NPM_PUBLISH unset). It needs no token, and it has no 60-requests-an-hour cap
+# shared by every Bitbucket runner on the same IP: pipeline #568 hit that cap on its first poll.
+# Why a publish failed is in the workflow run on GitHub; the link is printed on failure.
 #
 # Waiting is the point: without it a failed OIDC exchange or a rejected `latest` move would leave
 # Bitbucket green and the release silently unpublished.
@@ -16,41 +21,18 @@ set -euo pipefail
 
 GITHUB_REPO="${GITHUB_REPO:-gopaycommunity/gopay-js-sdk}"
 WORKFLOW_FILE="${WORKFLOW_FILE:-npm-publish.yml}"
-API="https://api.github.com/repos/${GITHUB_REPO}"
-# Anonymous API calls are capped at 60/hour per IP and Bitbucket runners share IPs, so poll slowly.
+NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmjs.org}"
 POLL_SLEEP="${POLL_SLEEP:-30}"
-# Absolute per-tag deadline, so request timeouts cannot stretch the wait beyond it.
+# Per-tag deadline. Polling stops at it; only the request in flight (max 30 s) can overrun it.
 WAIT_BUDGET_S="${WAIT_BUDGET_S:-900}"
-# Runs older than this are leftovers of an earlier delivery of the same tag, not ours.
-STARTED_AT_MS=$(( $(date +%s) * 1000 - 5 * 60 * 1000 ))
+ACTIONS_URL="https://github.com/${GITHUB_REPO}/actions/workflows/${WORKFLOW_FILE}"
 
-# Anonymous GET with hard timeouts so a stalled request cannot eat the polling ceiling; a rate limit is reported as such.
-gh_get() {
-    local response code
-    response=$(curl -sS --connect-timeout 10 --max-time 30 -w '\n%{http_code}' -H "Accept: application/vnd.github+json" "$1")
-    code=${response##*$'\n'}
-    if [ "$code" = 403 ] || [ "$code" = 429 ]; then
-        echo "GitHub API rate limit hit while polling $1 — the publish may still succeed, check it on GitHub." >&2
-        exit 1
-    fi
-    if [ "$code" != 200 ]; then
-        echo "GitHub API $code for $1: ${response%$'\n'*}" >&2
-        exit 1
-    fi
-    printf '%s' "${response%$'\n'*}"
+# HTTP status of the registry's document for one version: 200 published, 404 not (yet). Never fails:
+# a timeout or a refused connection reads as 000. The query string keeps a cached 404 out of the answer.
+registry_status() {
+    curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 30 \
+        "${NPM_REGISTRY}/${1}/${2}?t=$(date +%s)" 2>/dev/null || true
 }
-
-# Newest run started by our tag delivery: "<id> <status> <conclusion>", or nothing yet. node, not
-# jq: it is the only JSON tool guaranteed in the node:* image.
-json_pick() { node -e '
-    let s = "";
-    process.stdin.on("data", (d) => (s += d)).on("end", () => {
-        const since = Number(process.argv[1]);
-        const runs = (JSON.parse(s).workflow_runs || []).filter((r) => Date.parse(r.created_at) >= since);
-        const hit = runs[0];
-        console.log(hit ? hit.id + " " + hit.status + " " + (hit.conclusion || "") : "");
-    });
-' "$1"; }
 
 # --- which tags did THIS run create? -------------------------------------------------------
 # Each package writes its own release commit, so on a joint release the sdk tag lands on HEAD~1
@@ -80,33 +62,48 @@ for tag in ${tags}; do
 done
 
 # --- wait --------------------------------------------------------------------------------------
+unconfirmed=""
 for tag in ${tags}; do
-    # `branch` filters on head_branch, which GitHub sets to the tag name for tag events.
-    runs_url="${API}/actions/workflows/${WORKFLOW_FILE}/runs?event=create&branch=${tag}&per_page=5"
-    echo "==> Waiting for npm publish of ${tag}"
+    case "${tag}" in
+        browser-sdk-*) package="@gopaycz/gopay-js-sdk-browser"; version="${tag#browser-sdk-}" ;;
+        *) package="@gopaycz/gopay-js-sdk"; version="${tag}" ;;
+    esac
+    echo "==> Waiting for ${package}@${version} on npm"
 
-    run_id=""; status=""; conclusion=""
-    deadline=$(( $(date +%s) + WAIT_BUDGET_S ))
-    while [ "$(date +%s)" -lt "${deadline}" ]; do
-        sleep "${POLL_SLEEP}"
-        # Own line, not inside `read <<<$(...)`: only then does an API error fail the step via set -e.
-        picked=$(gh_get "${runs_url}" | json_pick "${STARTED_AT_MS}")
-        read -r run_id status conclusion <<<"${picked}"
-        [ -n "${run_id:-}" ] && [ "${status}" = "completed" ] && break
-        [ -n "${run_id:-}" ] && echo "    run ${run_id} ${status}..."
+    # The verdict is the last answer that meant something (200 or 404), not the last answer: a single
+    # timeout at the deadline must not turn fifteen minutes of 404 into a pass.
+    verdict=""
+    started=$(date +%s)
+    deadline=$(( started + WAIT_BUDGET_S ))
+    while :; do
+        status=$(registry_status "${package}" "${version}")
+        case "${status}" in 200 | 404) verdict="${status}" ;; esac
+        [ "${status}" = 200 ] && break
+        now=$(date +%s)
+        [ "${now}" -lt "${deadline}" ] || break
+        [ "${status}" = 404 ] || echo "    registry answered ${status}, retrying"
+        # Never sleep past the deadline; the last request can still overrun it by its own timeout.
+        sleep $(( deadline - now < POLL_SLEEP ? deadline - now : POLL_SLEEP ))
     done
+    waited=$(( $(date +%s) - started ))
 
-    if [ -z "${run_id:-}" ]; then
+    if [ "${verdict}" = 200 ]; then
+        echo "    published ${package}@${version}"
+    elif [ "${verdict}" = 404 ]; then
         # Only a newly created tag fires `create`; a re-delivered one (re-run after a failed publish) does not.
-        echo "Tag ${tag} was pushed but no npm-publish run appeared — cannot confirm the publish." >&2
-        echo "  If the tag already existed on GitHub, start it by hand: Actions -> Publish to npm -> Run workflow, tag ${tag}." >&2
-        echo "  https://github.com/${GITHUB_REPO}/actions/workflows/${WORKFLOW_FILE}" >&2
+        echo "${package}@${version} is not on npm ${waited} s after its tag ${tag} was pushed (last answer: ${status})." >&2
+        echo "  Look for the failed run: ${ACTIONS_URL}" >&2
+        echo "  If no run started, the tag already existed on GitHub: Actions -> Publish to npm -> Run workflow, tag ${tag}." >&2
         exit 1
+    else
+        # The registry never gave a usable answer, so the publish is unknown, not failed: say so,
+        # but do not turn the step red over a registry outage or rate limit.
+        echo "WARNING: the npm registry never answered 200 or 404 (last: ${status}), so ${package}@${version} is unconfirmed." >&2
+        echo "  Check https://www.npmjs.com/package/${package}/v/${version} and ${ACTIONS_URL}" >&2
+        unconfirmed="${unconfirmed} ${tag}"
     fi
-    if [ "${conclusion}" != "success" ]; then
-        echo "Publish of ${tag} finished as '${conclusion:-timed out}'." >&2
-        echo "  https://github.com/${GITHUB_REPO}/actions/runs/${run_id}" >&2
-        exit 1
-    fi
-    echo "    published ${tag} (run ${run_id})"
 done
+
+if [ -n "${unconfirmed}" ]; then
+    echo "WARNING: publish unconfirmed for:${unconfirmed}" >&2
+fi
