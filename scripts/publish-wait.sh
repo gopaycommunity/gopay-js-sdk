@@ -12,6 +12,11 @@
 # shared by every Bitbucket runner on the same IP: pipeline #568 hit that cap on its first poll.
 # Why a publish failed is in the workflow run on GitHub; the link is printed on failure.
 #
+# Fails closed: a version that is not on npm, and a registry that never gives a usable answer, both
+# fail the step. A green step means the version was seen on npm.
+# The price is time: a failed or disarmed run is noticed only when the wait budget runs out (15 min
+# per tag, so up to 30 on a joint release, because the sdk tag is checked first and fails the step).
+#
 # Waiting is the point: without it a failed OIDC exchange or a rejected `latest` move would leave
 # Bitbucket green and the release silently unpublished.
 #
@@ -29,10 +34,15 @@ ACTIONS_URL="https://github.com/${GITHUB_REPO}/actions/workflows/${WORKFLOW_FILE
 
 # HTTP status of the registry's document for one version: 200 published, 404 not (yet). Never fails:
 # a timeout or a refused connection reads as 000. The query string keeps a cached 404 out of the answer.
+# curl's own error (-S) stays on stderr, so a DNS failure can be told from a timeout in the log.
 registry_status() {
     curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 30 \
-        "${NPM_REGISTRY}/${1}/${2}?t=$(date +%s)" 2>/dev/null || true
+        "${NPM_REGISTRY}/${1}/${2}?t=$(date +%s)" || true
 }
+
+# Package names come from the workspaces, like the versions in the Release step.
+sdk_package=$(npm pkg get name --prefix sdk | tr -d '"')
+browser_package=$(npm pkg get name --prefix browser-sdk | tr -d '"')
 
 # --- which tags did THIS run create? -------------------------------------------------------
 # Each package writes its own release commit, so on a joint release the sdk tag lands on HEAD~1
@@ -62,11 +72,10 @@ for tag in ${tags}; do
 done
 
 # --- wait --------------------------------------------------------------------------------------
-unconfirmed=""
 for tag in ${tags}; do
     case "${tag}" in
-        browser-sdk-*) package="@gopaycz/gopay-js-sdk-browser"; version="${tag#browser-sdk-}" ;;
-        *) package="@gopaycz/gopay-js-sdk"; version="${tag}" ;;
+        browser-sdk-*) package="${browser_package}"; version="${tag#browser-sdk-}" ;;
+        *) package="${sdk_package}"; version="${tag}" ;;
     esac
     echo "==> Waiting for ${package}@${version} on npm"
 
@@ -96,14 +105,9 @@ for tag in ${tags}; do
         echo "  If no run started, the tag already existed on GitHub: Actions -> Publish to npm -> Run workflow, tag ${tag}." >&2
         exit 1
     else
-        # The registry never gave a usable answer, so the publish is unknown, not failed: say so,
-        # but do not turn the step red over a registry outage or rate limit.
-        echo "WARNING: the npm registry never answered 200 or 404 (last: ${status}), so ${package}@${version} is unconfirmed." >&2
-        echo "  Check https://www.npmjs.com/package/${package}/v/${version} and ${ACTIONS_URL}" >&2
-        unconfirmed="${unconfirmed} ${tag}"
+        # Unknown is not published: the publish may have worked, but nothing here saw it.
+        echo "The npm registry never answered 200 or 404 for ${package}@${version} (last: ${status}), so the publish is unconfirmed." >&2
+        echo "  Check https://www.npmjs.com/package/${package}/v/${version} and ${ACTIONS_URL}, then re-run the step." >&2
+        exit 1
     fi
 done
-
-if [ -n "${unconfirmed}" ]; then
-    echo "WARNING: publish unconfirmed for:${unconfirmed}" >&2
-fi

@@ -6,7 +6,7 @@
 # workflow runs when that run finishes, and only for a run that started from a tag, succeeded and
 # was armed (GOPAY_NPM_PUBLISH), so the release never announces a version npm does not have. It is a
 # workflow of its own and not a job of npm-publish.yml: publish-wait.sh fails the Bitbucket mirror
-# step on any run that does not succeed, and a failed release must not turn a done publish red.
+# step when a version does not reach npm, and a failed release must not turn a done publish red.
 #
 # The release is named after the package and version, and its notes are the version's section of
 # the package's CHANGELOG.md at the tag, cut by scripts/changelog-section.sh. Only the highest sdk
