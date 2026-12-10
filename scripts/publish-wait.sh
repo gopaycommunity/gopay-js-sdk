@@ -15,7 +15,7 @@
 # Fails closed: a version that is not on npm, and a registry that never gives a usable answer, both
 # fail the step. A green step means the version was seen on npm.
 # The price is time: a failed or disarmed run is noticed only when the wait budget runs out (15 min
-# per tag, so up to 30 on a joint release, because the sdk tag is checked first and fails the step).
+# per tag, so up to 30 on a joint release when sdk lands late and browser-sdk never does).
 #
 # Waiting is the point: without it a failed OIDC exchange or a rejected `latest` move would leave
 # Bitbucket green and the release silently unpublished.
