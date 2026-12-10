@@ -1,3 +1,11 @@
+## [1.29.1](https://github.com/gopaycommunity/gopay-js-sdk/compare/1.29.0...1.29.1) (2026-12-10)
+
+### Bug Fixes
+
+* **ci:** fail the mirror step when npm never confirms the release, read package names from the workspaces GPOMA-2889 ([e65eebf](https://github.com/gopaycommunity/gopay-js-sdk/commit/e65eebfa78ca74096f6676d45d7566d848c8c55f))
+* **ci:** say when the wait can take 30 minutes on a joint release GPOMA-2889 ([66dd794](https://github.com/gopaycommunity/gopay-js-sdk/commit/66dd7944ad797b433c3c838f4f65b9532b363f29))
+* **ci:** wait for the release on npm instead of polling the GitHub API GPOMA-2889 ([2e21a5f](https://github.com/gopaycommunity/gopay-js-sdk/commit/2e21a5f074b06a6b2fb9d04c363e42a058cdb5b5))
+
 # [1.29.0](https://github.com/gopaycommunity/gopay-js-sdk/compare/1.28.0...1.29.0) (2026-12-07)
 
 ### Bug Fixes
