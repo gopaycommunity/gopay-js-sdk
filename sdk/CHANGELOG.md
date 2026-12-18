@@ -1,3 +1,9 @@
+## [1.29.2](https://github.com/gopaycommunity/gopay-js-sdk/compare/1.29.1...1.29.2) (2026-12-18)
+
+### Bug Fixes
+
+* **chore:** update docker base images GPOMA-2917 ([11210ba](https://github.com/gopaycommunity/gopay-js-sdk/commit/11210ba221c3a05449dbe2b737326011a8a4fe61))
+
 ## [1.29.1](https://github.com/gopaycommunity/gopay-js-sdk/compare/1.29.0...1.29.1) (2026-12-10)
 
 ### Bug Fixes
